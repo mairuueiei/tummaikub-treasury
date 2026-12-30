@@ -50,7 +50,7 @@ function showToast(msg, isError = false) {
 }
 
 // ======================================================
-// Particle Background
+// Pink Aura + Sparkle Particle Background
 // ======================================================
 (function initParticles() {
   const canvas = el("particleCanvas");
@@ -62,20 +62,21 @@ function showToast(msg, isError = false) {
   let h = (canvas.height = window.innerHeight);
 
   const colors = [
-    "rgba(56, 189, 248, 0.55)",
-    "rgba(96, 165, 250, 0.5)",
-    "rgba(34, 197, 94, 0.42)",
-    "rgba(255, 255, 255, 0.35)"
+    "rgba(249, 168, 212, 0.85)",
+    "rgba(244, 114, 182, 0.75)",
+    "rgba(232, 121, 249, 0.65)",
+    "rgba(255, 245, 250, 0.9)"
   ];
 
-  const count = Math.min(55, Math.max(20, Math.floor((w * h) / 28000)));
-  const dots = Array.from({ length: count }, () => ({
+  const count = Math.min(68, Math.max(26, Math.floor((w * h) / 22000)));
+  const dots = Array.from({ length: count }, (_, i) => ({
     x: Math.random() * w,
     y: Math.random() * h,
-    r: 1 + Math.random() * 2.2,
+    r: 1.2 + Math.random() * 2.5,
     vx: (Math.random() - 0.5) * 0.35,
-    vy: -0.18 - Math.random() * 0.45,
+    vy: -0.22 - Math.random() * 0.48,
     phase: Math.random() * Math.PI * 2,
+    isStar: i % 4 === 0,
     color: colors[Math.floor(Math.random() * colors.length)]
   }));
 
@@ -84,23 +85,41 @@ function showToast(msg, isError = false) {
     h = canvas.height = window.innerHeight;
   });
 
+  function drawSparkle(x, y, radius) {
+    ctx.beginPath();
+    ctx.moveTo(x, y - radius * 2.2);
+    ctx.quadraticCurveTo(x, y, x + radius * 2.2, y);
+    ctx.quadraticCurveTo(x, y, x, y + radius * 2.2);
+    ctx.quadraticCurveTo(x, y, x - radius * 2.2, y);
+    ctx.quadraticCurveTo(x, y, x, y - radius * 2.2);
+    ctx.fill();
+  }
+
   function tick() {
     ctx.clearRect(0, 0, w, h);
     for (const d of dots) {
       d.x += d.vx;
       d.y += d.vy;
-      d.phase += 0.03;
-      if (d.y < -10) { d.y = h + 10; d.x = Math.random() * w; }
-      if (d.x < -10) d.x = w + 10;
-      if (d.x > w + 10) d.x = -10;
+      d.phase += 0.04;
+      if (d.y < -16) { d.y = h + 16; d.x = Math.random() * w; }
+      if (d.x < -16) d.x = w + 16;
+      if (d.x > w + 16) d.x = -16;
 
-      ctx.globalAlpha = 0.45 + 0.55 * Math.sin(d.phase);
+      const alpha = 0.3 + 0.7 * Math.abs(Math.sin(d.phase));
+      ctx.save();
+      ctx.globalAlpha = alpha;
       ctx.fillStyle = d.color;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.shadowColor = "rgba(244, 114, 182, 0.85)";
+      ctx.shadowBlur = d.isStar ? 10 : 6;
+      if (d.isStar) {
+        drawSparkle(d.x, d.y, d.r * 0.9);
+      } else {
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
-    ctx.globalAlpha = 1;
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
@@ -600,7 +619,6 @@ function renderAll() {
   });
 
   renderTable(filtered);
-  renderMobileCards(filtered);
 }
 
 function getStatusInfo(m) {
@@ -670,85 +688,6 @@ function renderTable(list) {
     }
 
     body.appendChild(tr);
-  });
-}
-
-function renderMobileCards(list) {
-  const wrap = el("mobileList");
-  const editing = isEditMode();
-  wrap.innerHTML = "";
-
-  if (list.length === 0) {
-    const div = document.createElement("div");
-    div.className = "card empty-state";
-    div.textContent = currentWeekId ? "ไม่พบรายชื่อที่ตรงเงื่อนไข" : "ยังไม่มีข้อมูล กรุณาเข้าโหมดแก้ไขเพื่อสร้างสัปดาห์ใหม่";
-    wrap.appendChild(div);
-    return;
-  }
-
-  list.forEach((m) => {
-    const target = Number(m.targetAmount ?? DEFAULT_TARGET);
-    const paidAmt = Number(m.paidAmount || 0);
-    const remain = Math.max(0, target - paidAmt);
-    const st = getStatusInfo(m);
-
-    const card = document.createElement("div");
-    card.className = `m-card ${st.cls}`;
-
-    const top = document.createElement("div");
-    top.className = "m-top";
-    const infoBox = document.createElement("div");
-    const nameEl = document.createElement("div");
-    nameEl.className = "m-name";
-    nameEl.textContent = m.name || "-";
-    const phoneEl = document.createElement("div");
-    phoneEl.className = "m-phone";
-    phoneEl.textContent = m.phone ? `โทร: ${m.phone}` : "";
-    infoBox.append(nameEl, phoneEl);
-
-    const badge = document.createElement("span");
-    badge.className = `status-badge ${st.cls}`;
-    badge.innerHTML = `<i class="fa-solid ${st.icon}"></i>`;
-    top.append(infoBox, badge);
-    card.appendChild(top);
-
-    const grid = document.createElement("div");
-    grid.className = "m-money-grid";
-    grid.innerHTML = `
-      <div><div class="m-label">ยอดเป้า</div><div class="m-val" title="${fullMoneyTitle(target)}">${fmtMoney(target)}</div></div>
-      <div><div class="m-label">ส่งแล้ว</div><div class="m-val" title="${fullMoneyTitle(paidAmt)}">${fmtMoney(paidAmt)}</div></div>
-      <div><div class="m-label">ค้างจ่าย</div><div class="m-val ${remain > 0 ? "text-red" : "text-green"}" title="${fullMoneyTitle(remain)}">${fmtMoney(remain)}</div></div>
-    `;
-    card.appendChild(grid);
-
-    if (m.note) {
-      const note = document.createElement("div");
-      note.className = "m-note";
-      note.textContent = "หมายเหตุ: " + m.note;
-      card.appendChild(note);
-    }
-
-    if (editing) {
-      const acts = document.createElement("div");
-      acts.className = "m-admin-actions";
-
-      const tog = document.createElement("button");
-      tog.type = "button";
-      tog.className = m.paid ? "btn btn-sm btn-red-soft" : "btn btn-sm btn-green-soft";
-      tog.innerHTML = m.paid ? '<i class="fa-solid fa-xmark"></i> เปลี่ยนเป็นยังไม่ส่ง' : '<i class="fa-solid fa-check"></i> ติ๊กว่าส่งครบแล้ว';
-      tog.onclick = () => quickToggle(m, tog);
-
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "btn btn-sm btn-secondary";
-      editBtn.innerHTML = '<i class="fa-solid fa-pen"></i> แก้ไข';
-      editBtn.onclick = () => openEditMember(m);
-
-      acts.append(tog, editBtn);
-      card.appendChild(acts);
-    }
-
-    wrap.appendChild(card);
   });
 }
 

@@ -17,7 +17,7 @@
     <div class="container topbar-inner">
       <div class="brand">
         <div class="brand-logo">
-          <i class="fa-solid fa-shield-halved"></i>
+          <i class="fa-solid fa-heart"></i>
           <span class="logo-spark"></span>
         </div>
         <div>
@@ -86,7 +86,7 @@
 
       <div class="stats-grid">
         <div class="stat-pill sparkle-hover">
-          <div class="stat-icon-box blue"><i class="fa-solid fa-users"></i></div>
+          <div class="stat-icon-box pink"><i class="fa-solid fa-users"></i></div>
           <div>
             <div class="stat-label">สมาชิกทั้งหมด</div>
             <div class="stat-value" id="statTotal">0</div>
@@ -107,10 +107,10 @@
           </div>
         </div>
         <div class="stat-pill sparkle-hover">
-          <div class="stat-icon-box sky"><i class="fa-solid fa-sack-dollar"></i></div>
+          <div class="stat-icon-box rose"><i class="fa-solid fa-sack-dollar"></i></div>
           <div>
             <div class="stat-label">ยอดเงินรวมที่เก็บได้</div>
-            <div class="stat-value text-sky" id="statCollected">0</div>
+            <div class="stat-value text-pink" id="statCollected">0</div>
           </div>
         </div>
       </div>
@@ -152,7 +152,7 @@
     <!-- กล่องบันทึกส่งเงินด่วน -->
     <section id="adminQuickPayPanel" class="card admin-panel edit-only hidden">
       <div class="panel-header">
-        <h3><i class="fa-solid fa-bolt"></i> บันทึกส่งเงินด่วน</h3>
+        <h3><i class="fa-solid fa-wand-magic-sparkles"></i> บันทึกส่งเงินด่วน</h3>
         <span class="hint" id="quickTargetHint">เลือกชื่อจาก Fam แล้วกรอกยอดเงินที่ส่ง</span>
       </div>
       <form id="quickPayForm" class="quick-pay-form">
@@ -172,7 +172,7 @@
 
     <!-- Member List -->
     <section class="member-section">
-      <div class="card table-card desktop-only">
+      <div class="card table-card">
         <table>
           <thead>
             <tr>
@@ -190,10 +190,6 @@
             <tr><td colspan="8" class="empty-state">กำลังโหลดข้อมูล...</td></tr>
           </tbody>
         </table>
-      </div>
-
-      <div id="mobileList" class="mobile-list mobile-only">
-        <div class="card empty-state">กำลังโหลดข้อมูล...</div>
       </div>
     </section>
   </main>
