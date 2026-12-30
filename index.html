@@ -11,10 +11,8 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Particle Canvas Background -->
   <canvas id="particleCanvas" class="particle-canvas" aria-hidden="true"></canvas>
 
-  <!-- Header -->
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
@@ -130,6 +128,9 @@
         <button type="button" id="newWeekBtn" class="btn btn-secondary edit-only hidden">
           <i class="fa-solid fa-calendar-plus"></i> สร้างสัปดาห์ใหม่
         </button>
+        <button type="button" id="openRosterBtn" class="btn btn-primary edit-only hidden">
+          <i class="fa-solid fa-users-gear"></i> จัดการรายชื่อ Fam
+        </button>
         <button type="button" id="copyUnpaidBtn" class="btn btn-ghost">
           <i class="fa-regular fa-copy"></i> คัดลอกคนยังไม่ส่ง
         </button>
@@ -148,18 +149,23 @@
       </div>
     </section>
 
-    <!-- Add Member -->
-    <section id="adminAddPanel" class="card admin-panel edit-only hidden">
+    <!-- กล่องบันทึกส่งเงินด่วน (Dropdown เลือกคน -> กรอกแค่ยอดเงิน) -->
+    <section id="adminQuickPayPanel" class="card admin-panel edit-only hidden">
       <div class="panel-header">
-        <h3><i class="fa-solid fa-user-plus"></i> เพิ่มสมาชิกในสัปดาห์นี้</h3>
-        <span class="hint">ยอดมาตรฐาน: 300,000 ต่อคน</span>
+        <h3><i class="fa-solid fa-bolt"></i> บันทึกส่งเงินด่วน</h3>
+        <span class="hint" id="quickTargetHint">เลือกชื่อจาก Fam แล้วกรอกยอดเงินที่ส่ง</span>
       </div>
-      <form id="addMemberForm" class="add-form">
-        <input type="text" id="newName" placeholder="ชื่อในเกม (IC Name)" required maxlength="50" />
-        <input type="number" id="newTarget" value="300000" min="0" step="1000" placeholder="ยอดเป้า" required />
-        <input type="text" id="newNote" placeholder="หมายเหตุ (เช่น ลาพัก / ผ่อนจ่าย)" maxlength="100" />
-        <button type="submit" id="addMemberBtn" class="btn btn-primary">
-          <i class="fa-solid fa-plus"></i> เพิ่มรายชื่อ
+      <form id="quickPayForm" class="quick-pay-form">
+        <select id="quickMemberSelect" required aria-label="เลือกสมาชิก">
+          <option value="">-- เลือกชื่อคนใน Fam --</option>
+        </select>
+        <input type="number" id="quickPaidAmount" min="0" step="1000" placeholder="ยอดที่ส่ง (เช่น 300000)" required />
+        <input type="text" id="quickNote" placeholder="หมายเหตุ (ถ้ามี)" maxlength="100" />
+        <button type="button" id="quickFullBtn" class="btn btn-green-soft" title="เติมยอดตามเป้าของคนนี้">
+          <i class="fa-solid fa-check-double"></i> เต็มเป้า
+        </button>
+        <button type="submit" id="quickSaveBtn" class="btn btn-primary">
+          <i class="fa-solid fa-floppy-disk"></i> บันทึกยอด
         </button>
       </form>
     </section>
@@ -191,6 +197,36 @@
     </section>
   </main>
 
+  <!-- Modal: จัดการรายชื่อคนใน Fam (ทะเบียนหลัก) -->
+  <div id="rosterModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rosterTitle">
+    <div class="modal-backdrop" data-close-modal="rosterModal"></div>
+    <div class="modal-content modal-glow modal-wide">
+      <div class="modal-header">
+        <h2 id="rosterTitle"><i class="fa-solid fa-users-gear"></i> จัดการรายชื่อคนใน Fam (TUMMAIKUB)</h2>
+        <button type="button" class="icon-btn" data-close-modal="rosterModal" aria-label="ปิด">&times;</button>
+      </div>
+
+      <form id="rosterAddForm" class="roster-add-form">
+        <input type="text" id="rosterName" placeholder="ชื่อในเกม (IC Name)" required maxlength="50" />
+        <input type="number" id="rosterTarget" value="300000" min="0" step="1000" placeholder="ยอดเป้า/สัปดาห์" required />
+        <button type="submit" id="rosterAddBtn" class="btn btn-primary">
+          <i class="fa-solid fa-user-plus"></i> เพิ่มเข้า Fam
+        </button>
+      </form>
+
+      <div class="roster-toolbar">
+        <span class="hint" id="rosterCountText">สมาชิกในทะเบียน: 0 คน</span>
+        <button type="button" id="syncRosterBtn" class="btn btn-sm btn-green-soft">
+          <i class="fa-solid fa-rotate"></i> ดึงรายชื่อเข้าสัปดาห์ที่เลือก
+        </button>
+      </div>
+
+      <div class="roster-list" id="rosterList">
+        <div class="empty-state">กำลังโหลดรายชื่อ...</div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: สร้างสัปดาห์ใหม่ -->
   <div id="newWeekModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="newWeekTitle">
     <div class="modal-backdrop" data-close-modal="newWeekModal"></div>
@@ -202,7 +238,7 @@
       <form id="newWeekForm">
         <div class="form-group">
           <label for="newWeekName">ชื่อรอบสัปดาห์</label>
-          <input type="text" id="newWeekName" required maxlength="40" placeholder="เช่น สัปดาห์ที่ 1 หรือ 2027-W01" />
+          <input type="text" id="newWeekName" required maxlength="40" placeholder="เช่น สัปดาห์-2027-01-01" />
           <div class="preset-chips">
             <button type="button" class="preset-chip" data-preset="date">ใช้วันที่วันนี้</button>
             <button type="button" class="preset-chip" data-preset="next">สัปดาห์ถัดไป</button>
@@ -214,7 +250,7 @@
         </div>
         <label class="check-row">
           <input type="checkbox" id="copyPrevMembers" checked />
-          <span>ดึงรายชื่อสมาชิกจากสัปดาห์ล่าสุดมาให้เลย (รีเซ็ตยอดเป็น 0)</span>
+          <span>ดึงรายชื่อจากทะเบียน Fam (หรือสัปดาห์ล่าสุด) มาให้เลย</span>
         </label>
         <button type="submit" id="submitNewWeekBtn" class="btn btn-primary full-width" style="margin-top: 14px;">
           <i class="fa-solid fa-sparkles"></i> สร้างรอบสัปดาห์
@@ -325,7 +361,6 @@
     </div>
   </div>
 
-  <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script type="module" src="app.js"></script>
