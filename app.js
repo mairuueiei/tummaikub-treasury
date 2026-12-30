@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ======================================================
-// ใส่ค่า firebaseConfig ของคุณตรงนี้
+// Firebase Config (TUMMAIKUB)
 // ======================================================
 const firebaseConfig = {
   apiKey: "AIzaSyDvdbJpwjlkRh9TbhkeWH4JZtNtRY4ia-k",
@@ -186,7 +186,8 @@ el("copyUnpaidBtn").addEventListener("click", async () => {
   if (unpaid.length === 0) return showToast("ส่งครบทุกคนแล้ว ไม่มีรายการค้าง");
   const lines = unpaid.map((m, i) => {
     const remain = Math.max(0, Number(m.targetAmount ?? DEFAULT_TARGET) - Number(m.paidAmount || 0));
-    return `${i + 1}. ${m.name} (ค้าง ${fmtMoney(remain)})`;
+    const phoneTxt = m.phone ? ` | โทร ${m.phone}` : "";
+    return `${i + 1}. ${m.name}${phoneTxt} (ค้าง ${fmtMoney(remain)})`;
   });
   const text = `📋 รายชื่อยังไม่ส่งเงิน Family TUMMAIKUB (${currentWeekId})\n` + lines.join("\n");
   try {
@@ -225,7 +226,7 @@ if (!hasConfig) {
 }
 
 // ======================================================
-// Firestore: ทะเบียน Fam (Roster)
+// Firestore: ทะเบียน Fam (Roster — ชื่อ + เบอร์โทรในเกม)
 // ======================================================
 function subscribeRoster() {
   if (unsubRoster) unsubRoster();
@@ -257,9 +258,10 @@ function renderRosterModal() {
     info.className = "roster-info";
     info.innerHTML = `
       <span class="roster-name"></span>
-      <span class="roster-target">เป้ามาตรฐาน: ${fmtMoney(r.targetAmount ?? DEFAULT_TARGET)}</span>
+      <span class="roster-phone"></span>
     `;
     info.querySelector(".roster-name").textContent = r.name || "-";
+    info.querySelector(".roster-phone").textContent = `เบอร์ในเกม: ${r.phone || "-"}`;
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
@@ -283,10 +285,11 @@ el("rosterAddForm").addEventListener("submit", async (e) => {
   btn.disabled = true;
   try {
     const name = el("rosterName").value.trim();
-    const targetAmount = Math.max(0, Number(el("rosterTarget").value || DEFAULT_TARGET));
+    const phone = el("rosterPhone").value.trim();
     const id = "r_" + Date.now();
-    await setDoc(doc(db, "roster", id), { name, targetAmount });
+    await setDoc(doc(db, "roster", id), { name, phone, targetAmount: DEFAULT_TARGET });
     el("rosterName").value = "";
+    el("rosterPhone").value = "";
     showToast(`เพิ่ม ${name} เข้าทะเบียน Fam แล้ว`);
   } catch (err) {
     showToast("เพิ่มไม่สำเร็จ: " + err.message, true);
@@ -305,7 +308,6 @@ async function deleteRosterMember(r) {
   }
 }
 
-// ดึงรายชื่อจากทะเบียน Fam เข้าสัปดาห์ปัจจุบัน (ไม่ทับคนที่มีอยู่แล้ว)
 el("syncRosterBtn").addEventListener("click", async () => {
   if (!currentWeekId) return showToast("กรุณาสร้างสัปดาห์ก่อน", true);
   if (roster.length === 0) return showToast("ยังไม่มีรายชื่อในทะเบียน Fam", true);
@@ -323,6 +325,7 @@ el("syncRosterBtn").addEventListener("click", async () => {
       const ref = doc(db, "weeks", currentWeekId, "members", `${r.id}_${idx}`);
       batch.set(ref, {
         name: r.name,
+        phone: r.phone || "",
         targetAmount: Number(r.targetAmount ?? DEFAULT_TARGET),
         paidAmount: 0,
         paid: false,
@@ -354,7 +357,7 @@ function renderQuickPayDropdown() {
 
   const source = members.length > 0
     ? members
-    : roster.map((r) => ({ id: r.id, name: r.name, targetAmount: r.targetAmount, paid: false }));
+    : roster.map((r) => ({ id: r.id, name: r.name, phone: r.phone, targetAmount: r.targetAmount, paid: false }));
 
   source.forEach((m) => {
     const opt = document.createElement("option");
@@ -401,6 +404,7 @@ el("quickPayForm").addEventListener("submit", async (e) => {
   const note = el("quickNote").value.trim();
   const existing = members.find((m) => (m.name || "").toLowerCase() === name.toLowerCase());
   const rosterMatch = roster.find((r) => (r.name || "").toLowerCase() === name.toLowerCase());
+  const phone = existing?.phone ?? rosterMatch?.phone ?? "";
   const targetAmount = Number(existing?.targetAmount ?? rosterMatch?.targetAmount ?? DEFAULT_TARGET);
   const paid = paidAmount >= targetAmount && targetAmount > 0;
 
@@ -409,7 +413,7 @@ el("quickPayForm").addEventListener("submit", async (e) => {
   try {
     const docId = existing ? existing.id : "m_" + Date.now();
     await setDoc(doc(db, "weeks", currentWeekId, "members", docId), {
-      name, targetAmount, paidAmount, note, paid
+      name, phone, targetAmount, paidAmount, note, paid
     }, { merge: true });
     el("quickPaidAmount").value = "";
     el("quickNote").value = "";
@@ -525,7 +529,7 @@ function renderAll() {
 
   const q = el("searchInput").value.trim().toLowerCase();
   const filtered = members.filter((m) => {
-    const okName = (m.name || "").toLowerCase().includes(q);
+    const okName = (m.name || "").toLowerCase().includes(q) || (m.phone || "").toLowerCase().includes(q);
     const okStatus = currentFilter === "all" || (currentFilter === "paid" ? m.paid : !m.paid);
     return okName && okStatus;
   });
@@ -550,7 +554,7 @@ function renderTable(list) {
   if (list.length === 0) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
-    td.colSpan = 7;
+    td.colSpan = 8;
     td.className = "empty-state";
     td.textContent = currentWeekId ? "ไม่พบรายชื่อที่ตรงเงื่อนไข" : "ยังไม่มีข้อมูล กรุณาเข้าโหมดแก้ไขเพื่อสร้างสัปดาห์ใหม่";
     tr.appendChild(td);
@@ -568,13 +572,15 @@ function renderTable(list) {
     tr.innerHTML = `
       <td style="text-align:center;"><span class="status-badge ${st.cls}"><i class="fa-solid ${st.icon}"></i></span></td>
       <td style="font-weight:600;"></td>
+      <td style="color:var(--accent);"></td>
       <td title="${fullMoneyTitle(target)}">${fmtMoney(target)}</td>
       <td title="${fullMoneyTitle(paidAmt)}">${fmtMoney(paidAmt)}</td>
       <td class="${remain > 0 ? "text-red" : "text-green"}" style="font-weight:600;" title="${fullMoneyTitle(remain)}">${fmtMoney(remain)}</td>
       <td style="color:${m.note ? "var(--text)" : "var(--muted)"}"></td>
     `;
     tr.children[1].textContent = m.name || "-";
-    tr.children[5].textContent = m.note || "-";
+    tr.children[2].textContent = m.phone || "-";
+    tr.children[6].textContent = m.note || "-";
 
     if (editing) {
       const tdA = document.createElement("td");
@@ -626,13 +632,19 @@ function renderMobileCards(list) {
 
     const top = document.createElement("div");
     top.className = "m-top";
+    const infoBox = document.createElement("div");
     const nameEl = document.createElement("div");
     nameEl.className = "m-name";
     nameEl.textContent = m.name || "-";
+    const phoneEl = document.createElement("div");
+    phoneEl.className = "m-phone";
+    phoneEl.textContent = m.phone ? `โทร: ${m.phone}` : "";
+    infoBox.append(nameEl, phoneEl);
+
     const badge = document.createElement("span");
     badge.className = `status-badge ${st.cls}`;
     badge.innerHTML = `<i class="fa-solid ${st.icon}"></i>`;
-    top.append(nameEl, badge);
+    top.append(infoBox, badge);
     card.appendChild(top);
 
     const grid = document.createElement("div");
@@ -698,6 +710,7 @@ async function quickToggle(member, btn) {
 function openEditMember(m) {
   el("editMemberId").value = m.id;
   el("editMemberName").value = m.name || "";
+  el("editMemberPhone").value = m.phone || "";
   el("editMemberTarget").value = Number(m.targetAmount ?? DEFAULT_TARGET);
   el("editMemberPaid").value = Number(m.paidAmount || 0);
   el("editMemberNote").value = m.note || "";
@@ -711,6 +724,7 @@ el("editMemberForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const id = el("editMemberId").value;
   const name = el("editMemberName").value.trim();
+  const phone = el("editMemberPhone").value.trim();
   const targetAmount = Math.max(0, Number(el("editMemberTarget").value || 0));
   const paidAmount = Math.max(0, Number(el("editMemberPaid").value || 0));
   const note = el("editMemberNote").value.trim();
@@ -720,7 +734,7 @@ el("editMemberForm").addEventListener("submit", async (e) => {
   btn.disabled = true;
   try {
     await setDoc(doc(db, "weeks", currentWeekId, "members", id), {
-      name, targetAmount, paidAmount, note, paid
+      name, phone, targetAmount, paidAmount, note, paid
     }, { merge: true });
     closeModal("editMemberModal");
     showToast(`บันทึก ${name} เรียบร้อย`);
@@ -811,6 +825,7 @@ el("newWeekForm").addEventListener("submit", async (e) => {
           const newRef = doc(db, "weeks", cleanId, "members", `${r.id}_${idx}`);
           batch.set(newRef, {
             name: r.name,
+            phone: r.phone || "",
             targetAmount: Number(r.targetAmount ?? DEFAULT_TARGET),
             paidAmount: 0,
             paid: false,
@@ -825,6 +840,7 @@ el("newWeekForm").addEventListener("submit", async (e) => {
           const newRef = doc(db, "weeks", cleanId, "members", `${d.id}_${idx}`);
           batch.set(newRef, {
             name: prev.name || "",
+            phone: prev.phone || "",
             targetAmount: Number(prev.targetAmount ?? DEFAULT_TARGET),
             paidAmount: 0,
             paid: false,

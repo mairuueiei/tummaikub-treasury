@@ -178,6 +178,7 @@
             <tr>
               <th style="width: 80px; text-align:center;">สถานะ</th>
               <th>ชื่อในเกม (IC Name)</th>
+              <th>เบอร์โทร</th>
               <th>ยอดเป้า</th>
               <th>ส่งแล้ว</th>
               <th>ค้างจ่าย</th>
@@ -186,7 +187,7 @@
             </tr>
           </thead>
           <tbody id="tableBody">
-            <tr><td colspan="7" class="empty-state">กำลังโหลดข้อมูล...</td></tr>
+            <tr><td colspan="8" class="empty-state">กำลังโหลดข้อมูล...</td></tr>
           </tbody>
         </table>
       </div>
@@ -197,7 +198,7 @@
     </section>
   </main>
 
-  <!-- Modal: จัดการรายชื่อคนใน Fam (ทะเบียนหลัก) -->
+  <!-- Modal: จัดการรายชื่อคนใน Fam (เฉพาะชื่อ + เบอร์โทรในเกม) -->
   <div id="rosterModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rosterTitle">
     <div class="modal-backdrop" data-close-modal="rosterModal"></div>
     <div class="modal-content modal-glow modal-wide">
@@ -208,7 +209,7 @@
 
       <form id="rosterAddForm" class="roster-add-form">
         <input type="text" id="rosterName" placeholder="ชื่อในเกม (IC Name)" required maxlength="50" />
-        <input type="number" id="rosterTarget" value="300000" min="0" step="1000" placeholder="ยอดเป้า/สัปดาห์" required />
+        <input type="text" id="rosterPhone" placeholder="เบอร์โทรในเกม" required maxlength="25" inputmode="tel" />
         <button type="submit" id="rosterAddBtn" class="btn btn-primary">
           <i class="fa-solid fa-user-plus"></i> เพิ่มเข้า Fam
         </button>
@@ -298,9 +299,15 @@
       </div>
       <form id="editMemberForm">
         <input type="hidden" id="editMemberId" />
-        <div class="form-group">
-          <label for="editMemberName">ชื่อในเกม (IC Name)</label>
-          <input type="text" id="editMemberName" required maxlength="50" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="editMemberName">ชื่อในเกม (IC Name)</label>
+            <input type="text" id="editMemberName" required maxlength="50" />
+          </div>
+          <div class="form-group">
+            <label for="editMemberPhone">เบอร์โทรในเกม</label>
+            <input type="text" id="editMemberPhone" maxlength="25" inputmode="tel" />
+          </div>
         </div>
         <div class="form-row">
           <div class="form-group">
