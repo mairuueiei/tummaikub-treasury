@@ -536,6 +536,7 @@ function renderQuickSelect() {
 
 function renderMembers() {
   const tbody = $("memberTableBody");
+  const countEl = $("tableResultCount");
   const q = state.search.trim().toLowerCase();
   const weekTarget = state.weeks.find((w) => w.id === state.currentWeekId)?.target || 300000;
 
@@ -549,6 +550,10 @@ function renderMembers() {
     return [m.name, m.phone, m.note].some((v) => String(v || "").toLowerCase().includes(q));
   });
 
+  if (countEl) {
+    countEl.textContent = `แสดง ${fmt(list.length)} / ${fmt(state.members.length)} รายการ`;
+  }
+
   if (!list.length) {
     tbody.innerHTML = `<tr><td colspan="${state.isAdmin ? 6 : 5}" class="empty-state">ไม่พบข้อมูลสมาชิก</td></tr>`;
     return;
@@ -557,21 +562,45 @@ function renderMembers() {
   tbody.innerHTML = list.map((m) => {
     const target = Number(m.target ?? weekTarget);
     const paid = Number(m.paid || 0);
-    const statusClass = paid >= target && target > 0 ? "paid" : paid > 0 ? "partial" : "unpaid";
-    const statusIcon = statusClass === "paid" ? "fa-check" : statusClass === "partial" ? "fa-clock" : "fa-xmark";
+    const pct = target > 0 ? Math.min(100, Math.round((paid / target) * 100)) : 0;
+    const isDone = paid >= target && target > 0;
+    const statusClass = isDone ? "paid" : paid > 0 ? "partial" : "unpaid";
+    const statusIcon = isDone ? "fa-check" : paid > 0 ? "fa-clock" : "fa-xmark";
+    const statusLabel = isDone ? "ครบแล้ว" : paid > 0 ? "ค้างอยู่" : "ยังไม่ส่ง";
+    const phone = String(m.phone || "").trim();
 
     return `
-      <tr>
-        <td><span class="status-badge ${statusClass}"><i class="fa-solid ${statusIcon}"></i></span></td>
-        <td><strong>${escapeHtml(m.name)}</strong></td>
-        <td class="hide-xs">${escapeHtml(m.phone || "-")}</td>
-        <td>${fmt(paid)} / ${fmt(target)}</td>
-        <td class="hide-xs">${escapeHtml(m.note || "-")}</td>
+      <tr class="${state.isAdmin ? "is-admin-row" : ""}" data-row-id="${escapeHtml(m.id)}">
+        <td>
+          <span class="status-pill ${statusClass}">
+            <i class="fa-solid ${statusIcon}"></i>
+            <span>${statusLabel}</span>
+          </span>
+        </td>
+        <td><div class="member-name">${escapeHtml(m.name)}</div></td>
+        <td class="hide-xs">
+          ${phone
+            ? `<button type="button" class="phone-copy-btn" data-copy="${escapeHtml(phone)}" title="คลิกเพื่อคัดลอกเบอร์"><i class="fa-regular fa-copy"></i><span>${escapeHtml(phone)}</span></button>`
+            : `<span class="phone-copy-btn muted">-</span>`}
+        </td>
+        <td>
+          <div class="amount-cell">
+            <div class="amount-text">
+              <strong>${fmt(paid)} / ${fmt(target)}</strong>
+              <span class="amount-pct">${pct}%</span>
+            </div>
+            <div class="mini-progress ${isDone ? "done" : ""}">
+              <span style="width: ${pct}%;"></span>
+            </div>
+          </div>
+        </td>
+        <td class="hide-xs"><div class="note-text" title="${escapeHtml(m.note || "")}">${escapeHtml(m.note || "-")}</div></td>
         ${state.isAdmin ? `
           <td>
             <div class="action-group">
-              <button class="btn btn-secondary btn-sm" data-edit="${m.id}" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
-              <button class="btn btn-green-soft btn-sm" data-full="${m.id}" title="เติมเต็มเป้า"><i class="fa-solid fa-check"></i></button>
+              <button class="btn btn-secondary btn-sm" data-edit="${m.id}" title="แก้ไข"><i class="fa-solid fa-pen"></i><span>แก้</span></button>
+              <button class="btn btn-green-soft btn-sm" data-full="${m.id}" title="เติมเต็มเป้า"><i class="fa-solid fa-check"></i><span>ครบ</span></button>
+              ${paid > 0 ? `<button class="btn btn-red-soft btn-sm" data-zero="${m.id}" title="รีเซ็ตเป็น 0"><i class="fa-solid fa-rotate-left"></i></button>` : ""}
             </div>
           </td>
         ` : ""}
@@ -579,12 +608,47 @@ function renderMembers() {
     `;
   }).join("");
 
+  tbody.querySelectorAll("[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const text = btn.dataset.copy || "";
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`คัดลอกเบอร์ ${text} แล้ว`);
+      } catch {
+        showToast("ไม่สามารถคัดลอกได้", true);
+      }
+    });
+  });
+
   tbody.querySelectorAll("[data-edit]").forEach((btn) => {
-    btn.addEventListener("click", () => openEditMember(btn.dataset.edit));
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openEditMember(btn.dataset.edit);
+    });
   });
   tbody.querySelectorAll("[data-full]").forEach((btn) => {
-    btn.addEventListener("click", () => fillMemberFull(btn.dataset.full));
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      fillMemberFull(btn.dataset.full);
+    });
   });
+  tbody.querySelectorAll("[data-zero]").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.zero;
+      const m = state.members.find((x) => x.id === id);
+      if (!m || !state.currentWeekId) return;
+      await updateDoc(doc(db, "weeks", state.currentWeekId, "members", id), { paid: 0 });
+      showToast(`รีเซ็ตยอด ${m.name} เป็น 0 แล้ว`);
+    });
+  });
+
+  if (state.isAdmin) {
+    tbody.querySelectorAll("tr[data-row-id]").forEach((row) => {
+      row.addEventListener("click", () => openEditMember(row.dataset.rowId));
+    });
+  }
 }
 
 function renderRoster() {

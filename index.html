@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <canvas id="particleCanvas" class="particle-canvas"></canvas>
@@ -117,9 +117,9 @@
         </div>
 
         <div class="music-results-panel">
-          <div class="music-results-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div class="music-results-head">
             <span id="musicResultsLabel" class="hint">คลิปที่เปิดล่าสุด</span>
-            <button id="clearHistoryBtn" type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.72rem;">ล้าง</button>
+            <button id="clearHistoryBtn" type="button" class="btn btn-ghost btn-xs">ล้าง</button>
           </div>
           <div id="musicSearchResults" class="music-results-list"></div>
         </div>
@@ -201,7 +201,7 @@
           <i class="fa-solid fa-plus"></i>
           <span>เพิ่มสัปดาห์</span>
         </button>
-        <button id="deleteWeekBtn" class="btn btn-danger btn-sm hidden" type="button">
+        <button id="deleteWeekBtn" class="btn btn-danger btn-sm hidden" type="button" title="ลบสัปดาห์ที่เลือก">
           <i class="fa-solid fa-trash"></i>
         </button>
       </div>
@@ -239,21 +239,27 @@
 
     <!-- Members Table -->
     <section class="card table-card glow-card">
-      <table>
-        <thead>
-          <tr>
-            <th style="width: 56px;">สถานะ</th>
-            <th>ชื่อในเกม (IC)</th>
-            <th class="hide-xs">เบอร์โทร</th>
-            <th>ยอดส่ง / เป้า</th>
-            <th class="hide-xs">หมายเหตุ</th>
-            <th id="actionTh" class="hidden" style="width: 150px;">จัดการ</th>
-          </tr>
-        </thead>
-        <tbody id="memberTableBody">
-          <tr><td colspan="6" class="empty-state">กำลังโหลดข้อมูล...</td></tr>
-        </tbody>
-      </table>
+      <div class="table-meta-bar">
+        <span id="tableResultCount" class="hint">แสดง 0 รายการ</span>
+        <span class="hint hide-xs">คลิกเบอร์โทรเพื่อคัดลอก</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 112px;">สถานะ</th>
+              <th>ชื่อในเกม (IC)</th>
+              <th class="hide-xs">เบอร์โทร</th>
+              <th style="min-width: 185px;">ยอดส่ง / เป้า</th>
+              <th class="hide-xs">หมายเหตุ</th>
+              <th id="actionTh" class="hidden" style="width: 195px;">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="memberTableBody">
+            <tr><td colspan="6" class="empty-state">กำลังโหลดข้อมูล...</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   </main>
 
@@ -421,6 +427,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=9"></script>
+  <script type="module" src="app.js?v=10"></script>
 </body>
 </html>
