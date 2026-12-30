@@ -2,84 +2,130 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <title>TUMMAIKUB — Family Treasury</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TUMMAIKUB — ระบบติดตามยอด Fam</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
-  <canvas id="particleCanvas" class="particle-canvas" aria-hidden="true"></canvas>
+  <canvas id="particleCanvas" class="particle-canvas"></canvas>
 
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
         <div class="brand-logo">
-          <i class="fa-solid fa-heart"></i>
           <span class="logo-spark"></span>
+          <i class="fa-solid fa-crown"></i>
         </div>
         <div>
-          <h1>TUMMAIKUB <span class="live-dot" title="ข้อมูลเรียลไทม์"></span></h1>
-          <p class="subtitle">FiveM Family Weekly Treasury</p>
+          <h1>TUMMAIKUB <span class="live-dot"></span></h1>
+          <p class="subtitle">ระบบติดตามยอดส่ง Fam แบบเรียลไทม์</p>
         </div>
       </div>
 
       <div class="top-actions">
-        <div id="modeSwitchWrap" class="mode-switch hidden" role="group" aria-label="สลับโหมด Admin">
-          <button type="button" id="modeViewBtn" class="mode-btn active">
-            <i class="fa-regular fa-eye"></i> <span>ดู Dashboard</span>
+        <div class="clock-pill" title="เวลาปัจจุบัน (GMT+7)">
+          <i class="fa-regular fa-clock"></i>
+          <span id="liveClock">--:--:--</span>
+          <span id="liveDate" class="hide-xs"></span>
+        </div>
+
+        <button id="toggleMusicBtn" class="btn btn-ghost btn-sm" type="button" aria-expanded="false">
+          <i class="fa-solid fa-music"></i>
+          <span class="hide-xs">เพลง</span>
+        </button>
+
+        <div class="mode-switch" role="group" aria-label="โหมดการใช้งาน">
+          <button id="viewModeBtn" class="mode-btn active" type="button">
+            <i class="fa-solid fa-eye"></i>
+            <span>ผู้ชม</span>
           </button>
-          <button type="button" id="modeEditBtn" class="mode-btn">
-            <i class="fa-solid fa-pen-to-square"></i> <span>โหมดแก้ไข</span>
+          <button id="adminModeBtn" class="mode-btn" type="button">
+            <i class="fa-solid fa-shield-halved"></i>
+            <span>แอดมิน</span>
           </button>
         </div>
 
-        <button type="button" id="loginBtn" class="btn btn-primary">
-          <i class="fa-solid fa-right-to-bracket"></i>
-          <span>Admin Login</span>
+        <button id="rosterBtn" class="btn btn-secondary btn-sm hidden" type="button">
+          <i class="fa-solid fa-users"></i>
+          <span class="hide-xs">ทะเบียน Fam</span>
         </button>
-        <button type="button" id="logoutBtn" class="btn btn-danger hidden" title="ออกจากระบบ Admin">
+        <button id="logoutBtn" class="btn btn-ghost btn-sm hidden" type="button">
           <i class="fa-solid fa-right-from-bracket"></i>
-          <span class="hide-xs">Logout</span>
         </button>
       </div>
     </div>
   </header>
 
   <main class="container main-content">
+    <!-- แผงเพลง YouTube (เปิด/ปิดได้) -->
+    <section id="musicDrawer" class="card music-drawer hidden" aria-label="เครื่องเล่นเพลง">
+      <div class="music-header">
+        <div class="music-meta">
+          <i class="fa-brands fa-youtube music-yt-icon"></i>
+          <div>
+            <div class="music-title">serinwave — 감성 힙합 R&amp;B POP Playlist</div>
+            <div class="music-sub">
+              <a href="http://www.youtube.com/watch?v=ZOvxObCrhMQ" target="_blank" rel="noopener noreferrer">
+                เปิดบน YouTube
+              </a>
+              · กดปุ่มเล่นหากเบราว์เซอร์บล็อกเสียงอัตโนมัติ
+            </div>
+          </div>
+        </div>
+        <div class="music-controls">
+          <button id="musicPlayToggle" class="btn btn-primary btn-sm" type="button">
+            <i class="fa-solid fa-play"></i>
+            <span>เล่น</span>
+          </button>
+          <button id="musicMuteToggle" class="btn btn-secondary btn-sm" type="button">
+            <i class="fa-solid fa-volume-high"></i>
+          </button>
+          <button id="musicCloseBtn" class="icon-btn" type="button" aria-label="ปิดเครื่องเล่นเพลง">&times;</button>
+        </div>
+      </div>
+      <div class="music-frame-wrap">
+        <iframe
+          id="ytMusicFrame"
+          src="https://www.youtube.com/embed/ZOvxObCrhMQ?list=RDZOvxObCrhMQ&enablejsapi=1&rel=0"
+          title="serinwave playlist"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen
+        ></iframe>
+      </div>
+    </section>
+
     <div id="configAlert" class="alert alert-warning hidden">
       <i class="fa-solid fa-triangle-exclamation"></i>
-      <span id="configAlertText">กรุณาตรวจสอบการตั้งค่า Firebase</span>
+      <span>ยังไม่ได้ตั้งค่า Firebase Config ใน <code>app.js</code></span>
     </div>
 
-    <!-- Hero Summary & Interactive Progress -->
+    <!-- Hero Summary -->
     <section class="hero-card shimmer-card">
       <div class="hero-glow"></div>
+      <div class="hero-badge-row">
+        <span id="weekChip" class="week-chip">สัปดาห์ที่ -</span>
+        <span id="goalChip" class="goal-chip">กำลังโหลด...</span>
+      </div>
       <div class="hero-top">
         <div>
-          <div class="hero-badge-row">
-            <span class="week-chip" id="heroWeekLabel">ยังไม่ได้เลือกสัปดาห์</span>
-            <span id="goalStatusChip" class="goal-chip">กำลังเก็บยอด</span>
-          </div>
-          <p class="hero-label">ความคืบหน้าจำนวนคนที่ส่งเงินสัปดาห์นี้</p>
+          <p class="hero-label">ยอดรวมที่ส่งแล้ว</p>
           <div class="hero-money">
-            <span id="statPaidHero">0</span>
-            <span class="hero-target">/ <span id="statGoalPeople">0</span> คน</span>
-            <button type="button" id="editGoalBtn" class="btn btn-sm btn-ghost edit-only hidden" title="ตั้งเป้าสัปดาห์นี้">
-              <i class="fa-solid fa-sliders"></i> ตั้งเป้า
-            </button>
+            <span id="totalCollected">0</span>
+            <span class="hero-target">/ <span id="totalTarget">0</span></span>
           </div>
         </div>
         <div class="hero-percent-wrap">
-          <span id="statPercent" class="hero-percent">0%</span>
-          <span class="hero-sub" id="statGoalMoneySub">ยอดเก็บได้ 0</span>
+          <span id="progressPercent" class="hero-percent">0%</span>
+          <span class="hero-sub">ความคืบหน้า</span>
         </div>
       </div>
 
       <div class="progress-track">
-        <div id="progressBar" class="progress-fill" style="width: 0%">
+        <div id="progressFill" class="progress-fill" style="width: 0%;">
           <span class="progress-shine"></span>
         </div>
       </div>
@@ -89,28 +135,28 @@
           <div class="stat-icon-box pink"><i class="fa-solid fa-users"></i></div>
           <div>
             <div class="stat-label">สมาชิกทั้งหมด</div>
-            <div class="stat-value" id="statTotal">0</div>
+            <div id="memberCount" class="stat-value">0</div>
           </div>
         </div>
         <div class="stat-pill sparkle-hover">
           <div class="stat-icon-box green"><i class="fa-solid fa-circle-check"></i></div>
           <div>
             <div class="stat-label">ส่งครบแล้ว</div>
-            <div class="stat-value text-green" id="statPaid">0</div>
+            <div id="paidCount" class="stat-value text-green">0</div>
           </div>
         </div>
         <div class="stat-pill sparkle-hover">
           <div class="stat-icon-box red"><i class="fa-solid fa-circle-xmark"></i></div>
           <div>
-            <div class="stat-label">ยังไม่ส่ง</div>
-            <div class="stat-value text-red" id="statUnpaid">0</div>
+            <div class="stat-label">ยังไม่ครบ</div>
+            <div id="unpaidCount" class="stat-value text-red">0</div>
           </div>
         </div>
         <div class="stat-pill sparkle-hover">
-          <div class="stat-icon-box rose"><i class="fa-solid fa-sack-dollar"></i></div>
+          <div class="stat-icon-box rose"><i class="fa-solid fa-coins"></i></div>
           <div>
-            <div class="stat-label">ยอดเงินรวมที่เก็บได้</div>
-            <div class="stat-value text-pink" id="statCollected">0</div>
+            <div class="stat-label">ยอดคงเหลือ</div>
+            <div id="remainingAmount" class="stat-value text-pink">0</div>
           </div>
         </div>
       </div>
@@ -120,234 +166,146 @@
     <section class="toolbar">
       <div class="week-group">
         <div class="select-wrap">
-          <i class="fa-regular fa-calendar-days"></i>
-          <select id="weekSelect" aria-label="เลือกสัปดาห์">
-            <option value="">กำลังโหลด...</option>
-          </select>
+          <i class="fa-regular fa-calendar"></i>
+          <select id="weekSelect" aria-label="เลือกสัปดาห์"></select>
         </div>
-        <button type="button" id="newWeekBtn" class="btn btn-secondary edit-only hidden">
-          <i class="fa-solid fa-calendar-plus"></i> สร้างสัปดาห์ใหม่
+        <button id="addWeekBtn" class="btn btn-secondary btn-sm hidden" type="button">
+          <i class="fa-solid fa-plus"></i>
+          <span>เพิ่มสัปดาห์</span>
         </button>
-        <button type="button" id="openRosterBtn" class="btn btn-primary edit-only hidden">
-          <i class="fa-solid fa-users-gear"></i> จัดการรายชื่อ Fam
-        </button>
-        <button type="button" id="copyUnpaidBtn" class="btn btn-ghost">
-          <i class="fa-regular fa-copy"></i> คัดลอกคนยังไม่ส่ง
+        <button id="deleteWeekBtn" class="btn btn-danger btn-sm hidden" type="button">
+          <i class="fa-solid fa-trash"></i>
         </button>
       </div>
 
       <div class="filter-group">
         <div class="search-wrap">
           <i class="fa-solid fa-magnifying-glass"></i>
-          <input type="search" id="searchInput" placeholder="ค้นหาชื่อในเกม (IC Name)..." />
+          <input id="searchInput" type="search" placeholder="ค้นหาชื่อ / เบอร์ / หมายเหตุ" />
         </div>
         <div class="segment-control" role="tablist">
-          <button type="button" class="seg-btn active" data-filter="all">ทั้งหมด</button>
-          <button type="button" class="seg-btn" data-filter="paid">ส่งแล้ว</button>
-          <button type="button" class="seg-btn" data-filter="unpaid">ยังไม่ส่ง</button>
+          <button class="seg-btn active" data-filter="all" type="button">ทั้งหมด</button>
+          <button class="seg-btn" data-filter="paid" type="button">ครบ</button>
+          <button class="seg-btn" data-filter="unpaid" type="button">ค้าง</button>
         </div>
       </div>
     </section>
 
-    <!-- กล่องบันทึกส่งเงินด่วน -->
-    <section id="adminQuickPayPanel" class="card admin-panel edit-only hidden">
+    <!-- Admin Quick Pay Panel -->
+    <section id="adminQuickPanel" class="card admin-panel hidden">
       <div class="panel-header">
-        <h3><i class="fa-solid fa-wand-magic-sparkles"></i> บันทึกส่งเงินด่วน</h3>
-        <span class="hint" id="quickTargetHint">เลือกชื่อจาก Fam แล้วกรอกยอดเงินที่ส่ง</span>
+        <h3><i class="fa-solid fa-bolt"></i> บันทึกยอดด่วน</h3>
+        <span class="hint">เลือกสมาชิกแล้วกรอกยอดที่ส่งเพิ่ม</span>
       </div>
       <form id="quickPayForm" class="quick-pay-form">
-        <select id="quickMemberSelect" required aria-label="เลือกสมาชิก">
-          <option value="">-- เลือกชื่อคนใน Fam --</option>
+        <select id="quickMemberSelect" required>
+          <option value="">-- เลือกสมาชิก --</option>
         </select>
-        <input type="number" id="quickPaidAmount" min="0" step="1000" placeholder="ยอดที่ส่ง (เช่น 300000)" required />
-        <input type="text" id="quickNote" placeholder="หมายเหตุ (ถ้ามี)" maxlength="100" />
-        <button type="button" id="quickFullBtn" class="btn btn-green-soft" title="เติมยอดตามเป้าของคนนี้">
-          <i class="fa-solid fa-check-double"></i> เต็มเป้า
+        <input id="quickAmountInput" type="number" min="0" step="1" placeholder="ยอดที่ส่งเพิ่ม" required />
+        <input id="quickNoteInput" type="text" placeholder="หมายเหตุ (ถ้ามี)" />
+        <button type="submit" class="btn btn-primary">
+          <i class="fa-solid fa-plus"></i> บันทึก
         </button>
-        <button type="submit" id="quickSaveBtn" class="btn btn-primary">
-          <i class="fa-solid fa-floppy-disk"></i> บันทึกยอด
+        <button id="openAddMemberBtn" type="button" class="btn btn-secondary">
+          <i class="fa-solid fa-user-plus"></i> เพิ่มคน
         </button>
       </form>
     </section>
 
-    <!-- Member List -->
-    <section class="member-section">
-      <div class="card table-card">
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 80px; text-align:center;">สถานะ</th>
-              <th>ชื่อในเกม (IC Name)</th>
-              <th>เบอร์โทร</th>
-              <th>ยอดเป้า</th>
-              <th>ส่งแล้ว</th>
-              <th>ค้างจ่าย</th>
-              <th>หมายเหตุ</th>
-              <th id="actionColHead" class="edit-only hidden" style="width: 210px;">จัดการด่วน</th>
-            </tr>
-          </thead>
-          <tbody id="tableBody">
-            <tr><td colspan="8" class="empty-state">กำลังโหลดข้อมูล...</td></tr>
-          </tbody>
-        </table>
-      </div>
+    <!-- Members Table -->
+    <section class="card table-card">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 56px;">สถานะ</th>
+            <th>ชื่อในเกม (IC)</th>
+            <th class="hide-xs">เบอร์โทร</th>
+            <th>ยอดส่ง / เป้า</th>
+            <th class="hide-xs">หมายเหตุ</th>
+            <th id="actionTh" class="hidden" style="width: 150px;">จัดการ</th>
+          </tr>
+        </thead>
+        <tbody id="memberTableBody">
+          <tr><td colspan="6" class="empty-state">กำลังโหลดข้อมูล...</td></tr>
+        </tbody>
+      </table>
     </section>
   </main>
 
-  <!-- Modal: จัดการรายชื่อคนใน Fam -->
-  <div id="rosterModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rosterTitle">
-    <div class="modal-backdrop" data-close-modal="rosterModal"></div>
-    <div class="modal-content modal-glow modal-wide">
-      <div class="modal-header">
-        <h2 id="rosterTitle"><i class="fa-solid fa-users-gear"></i> จัดการรายชื่อคนใน Fam (TUMMAIKUB)</h2>
-        <button type="button" class="icon-btn" data-close-modal="rosterModal" aria-label="ปิด">&times;</button>
-      </div>
-
-      <form id="rosterAddForm" class="roster-add-form">
-        <input type="text" id="rosterName" placeholder="ชื่อในเกม (IC Name)" required maxlength="50" />
-        <input type="text" id="rosterPhone" placeholder="เบอร์โทรในเกม" required maxlength="25" inputmode="tel" />
-        <button type="submit" id="rosterAddBtn" class="btn btn-primary">
-          <i class="fa-solid fa-user-plus"></i> เพิ่มเข้า Fam
-        </button>
-      </form>
-
-      <div class="roster-toolbar">
-        <span class="hint" id="rosterCountText">สมาชิกในทะเบียน: 0 คน</span>
-        <button type="button" id="syncRosterBtn" class="btn btn-sm btn-green-soft">
-          <i class="fa-solid fa-rotate"></i> ดึงรายชื่อเข้าสัปดาห์ที่เลือก
-        </button>
-      </div>
-
-      <div class="roster-list" id="rosterList">
-        <div class="empty-state">กำลังโหลดรายชื่อ...</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: ยืนยันการลบ -->
-  <div id="confirmModal" class="modal modal-top hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-    <div class="modal-backdrop" data-close-modal="confirmModal"></div>
-    <div class="modal-content modal-glow confirm-box">
-      <div class="confirm-icon"><i class="fa-solid fa-trash-can"></i></div>
-      <h2 id="confirmTitle">ยืนยันการลบรายชื่อ</h2>
-      <p id="confirmMessage" class="confirm-desc">ต้องการลบรายชื่อนี้ออกใช่ไหม?</p>
-      <div class="modal-footer-actions" style="margin-top: 18px;">
-        <button type="button" id="cancelConfirmBtn" class="btn btn-secondary" style="flex:1;">ยกเลิก</button>
-        <button type="button" id="acceptConfirmBtn" class="btn btn-danger" style="flex:1;">
-          <i class="fa-solid fa-trash"></i> ยืนยันลบ
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: สร้างสัปดาห์ใหม่ -->
-  <div id="newWeekModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="newWeekTitle">
-    <div class="modal-backdrop" data-close-modal="newWeekModal"></div>
+  <!-- Admin Login Modal -->
+  <div id="loginModal" class="modal hidden">
+    <div class="modal-backdrop" data-close="loginModal"></div>
     <div class="modal-content modal-glow">
       <div class="modal-header">
-        <h2 id="newWeekTitle"><i class="fa-solid fa-calendar-plus"></i> เปิดรอบสัปดาห์ใหม่</h2>
-        <button type="button" class="icon-btn" data-close-modal="newWeekModal" aria-label="ปิด">&times;</button>
-      </div>
-      <form id="newWeekForm">
-        <div class="form-group">
-          <label for="newWeekName">ชื่อรอบสัปดาห์</label>
-          <input type="text" id="newWeekName" required maxlength="40" placeholder="เช่น สัปดาห์-2027-01-01" />
-          <div class="preset-chips">
-            <button type="button" class="preset-chip" data-preset="date">ใช้วันที่วันนี้</button>
-            <button type="button" class="preset-chip" data-preset="next">สัปดาห์ถัดไป</button>
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="newWeekGoalPeople">เป้าจำนวนคนที่ต้องส่ง (0 = ใช้จำนวนสมาชิกทั้งหมด)</label>
-          <input type="number" id="newWeekGoalPeople" min="0" step="1" value="0" />
-        </div>
-        <label class="check-row">
-          <input type="checkbox" id="copyPrevMembers" checked />
-          <span>ดึงรายชื่อจากทะเบียน Fam (หรือสัปดาห์ล่าสุด) มาให้เลย</span>
-        </label>
-        <button type="submit" id="submitNewWeekBtn" class="btn btn-primary full-width" style="margin-top: 14px;">
-          <i class="fa-solid fa-sparkles"></i> สร้างรอบสัปดาห์
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Modal: Admin Login -->
-  <div id="loginModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-    <div class="modal-backdrop" data-close-modal="loginModal"></div>
-    <div class="modal-content modal-glow">
-      <div class="modal-header">
-        <h2 id="loginTitle"><i class="fa-solid fa-lock"></i> Admin Login</h2>
-        <button type="button" class="icon-btn" data-close-modal="loginModal" aria-label="ปิด">&times;</button>
+        <h2><i class="fa-solid fa-shield-halved"></i> เข้าสู่ระบบแอดมิน</h2>
+        <button class="icon-btn" type="button" data-close="loginModal">&times;</button>
       </div>
       <form id="loginForm">
         <div class="form-group">
-          <label for="adminEmail">Email</label>
-          <input type="email" id="adminEmail" required autocomplete="username" placeholder="admin@tummaikub.com" />
+          <label for="loginEmail">อีเมลแอดมิน</label>
+          <input id="loginEmail" type="email" required autocomplete="username" />
         </div>
         <div class="form-group">
-          <label for="adminPassword">Password</label>
+          <label for="loginPassword">รหัสผ่าน</label>
           <div class="pass-wrap">
-            <input type="password" id="adminPassword" required autocomplete="current-password" placeholder="••••••••" />
-            <button type="button" id="togglePassBtn" class="icon-btn pass-toggle" aria-label="แสดงรหัสผ่าน">
+            <input id="loginPassword" type="password" required autocomplete="current-password" />
+            <button id="togglePassBtn" type="button" class="icon-btn pass-toggle" aria-label="แสดงรหัสผ่าน">
               <i class="fa-regular fa-eye"></i>
             </button>
           </div>
         </div>
-        <button type="submit" id="submitLoginBtn" class="btn btn-primary full-width">
-          <i class="fa-solid fa-right-to-bracket"></i> เข้าสู่ระบบ
-        </button>
+        <button type="submit" class="btn btn-primary full-width">เข้าสู่ระบบ</button>
       </form>
     </div>
   </div>
 
-  <!-- Modal: แก้ไขข้อมูลสมาชิก -->
-  <div id="editMemberModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editTitle">
-    <div class="modal-backdrop" data-close-modal="editMemberModal"></div>
+  <!-- Add / Edit Member Modal -->
+  <div id="memberModal" class="modal hidden">
+    <div class="modal-backdrop" data-close="memberModal"></div>
     <div class="modal-content modal-glow">
       <div class="modal-header">
-        <h2 id="editTitle"><i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลสมาชิก</h2>
-        <button type="button" class="icon-btn" data-close-modal="editMemberModal" aria-label="ปิด">&times;</button>
+        <h2 id="memberModalTitle">แก้ไขข้อมูลสมาชิก</h2>
+        <button class="icon-btn" type="button" data-close="memberModal">&times;</button>
       </div>
-      <form id="editMemberForm">
-        <input type="hidden" id="editMemberId" />
+      <form id="memberForm">
+        <input id="memberIdInput" type="hidden" />
         <div class="form-row">
           <div class="form-group">
-            <label for="editMemberName">ชื่อในเกม (IC Name)</label>
-            <input type="text" id="editMemberName" required maxlength="50" />
+            <label for="memberNameInput">ชื่อในเกม (IC Name)</label>
+            <input id="memberNameInput" type="text" required />
           </div>
           <div class="form-group">
-            <label for="editMemberPhone">เบอร์โทรในเกม</label>
-            <input type="text" id="editMemberPhone" maxlength="25" inputmode="tel" />
+            <label for="memberPhoneInput">เบอร์โทรในเกม</label>
+            <input id="memberPhoneInput" type="text" />
           </div>
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label for="editMemberTarget">ยอดเป้า</label>
-            <input type="number" id="editMemberTarget" min="0" step="1000" required />
+            <label for="memberTargetInput">ยอดเป้า</label>
+            <input id="memberTargetInput" type="number" min="0" step="1" value="300000" required />
           </div>
           <div class="form-group">
-            <label for="editMemberPaid">ยอดที่ส่งแล้ว</label>
-            <input type="number" id="editMemberPaid" min="0" step="1000" required />
+            <label for="memberPaidInput">ยอดที่ส่งแล้ว</label>
+            <input id="memberPaidInput" type="number" min="0" step="1" value="0" required />
           </div>
         </div>
-        <div class="quick-fill-row">
-          <button type="button" id="fillFullBtn" class="btn btn-sm btn-green-soft">
+        <div class="quick-fill-row" style="margin-bottom: 14px;">
+          <button id="fillTargetBtn" type="button" class="btn btn-green-soft btn-sm">
             <i class="fa-solid fa-check"></i> เติมเต็มยอดเป้า
           </button>
-          <button type="button" id="fillZeroBtn" class="btn btn-sm btn-red-soft">
+          <button id="resetZeroBtn" type="button" class="btn btn-red-soft btn-sm">
             <i class="fa-solid fa-xmark"></i> ตั้งเป็น 0 (ยังไม่ส่ง)
           </button>
         </div>
-        <div class="form-group" style="margin-top: 10px;">
-          <label for="editMemberNote">หมายเหตุ</label>
-          <input type="text" id="editMemberNote" placeholder="เช่น ลาพัก, ฝากเพื่อนส่ง, ผ่อนจ่าย" maxlength="100" />
+        <div class="form-group">
+          <label for="memberNoteInput">หมายเหตุ</label>
+          <input id="memberNoteInput" type="text" placeholder="เช่น ลาพัก, ฝากเพื่อนส่ง, ผ่อนจ่าย" />
         </div>
         <div class="modal-footer-actions">
-          <button type="button" id="deleteFromModalBtn" class="btn btn-danger">
+          <button id="deleteMemberBtn" type="button" class="btn btn-danger hidden">
             <i class="fa-solid fa-trash"></i> ลบ
           </button>
-          <button type="submit" id="saveEditMemberBtn" class="btn btn-primary" style="flex:1;">
+          <button type="submit" class="btn btn-primary full-width">
             <i class="fa-solid fa-floppy-disk"></i> บันทึกข้อมูล
           </button>
         </div>
@@ -355,33 +313,78 @@
     </div>
   </div>
 
-  <!-- Modal: ตั้งเป้าสัปดาห์นี้ -->
-  <div id="goalModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
-    <div class="modal-backdrop" data-close-modal="goalModal"></div>
+  <!-- Roster Modal -->
+  <div id="rosterModal" class="modal hidden">
+    <div class="modal-backdrop" data-close="rosterModal"></div>
+    <div class="modal-content modal-wide modal-glow">
+      <div class="modal-header">
+        <h2><i class="fa-solid fa-users"></i> จัดการรายชื่อคนใน Fam (TUMMAIKUB)</h2>
+        <button class="icon-btn" type="button" data-close="rosterModal">&times;</button>
+      </div>
+      <form id="rosterAddForm" class="roster-add-form">
+        <input id="rosterNameInput" type="text" placeholder="ชื่อในเกม (IC Name)" required />
+        <input id="rosterPhoneInput" type="text" placeholder="เบอร์โทรในเกม" />
+        <button type="submit" class="btn btn-primary">
+          <i class="fa-solid fa-user-plus"></i> เพิ่มเข้า Fam
+        </button>
+      </form>
+      <div class="roster-toolbar">
+        <span id="rosterCountText" class="hint">สมาชิกในทะเบียน: 0 คน</span>
+        <button id="syncRosterBtn" type="button" class="btn btn-green-soft btn-sm">
+          <i class="fa-solid fa-rotate"></i> ดึงรายชื่อเข้าสัปดาห์ที่เลือก
+        </button>
+      </div>
+      <div id="rosterList" class="roster-list"></div>
+    </div>
+  </div>
+
+  <!-- Add Week Modal -->
+  <div id="weekModal" class="modal hidden">
+    <div class="modal-backdrop" data-close="weekModal"></div>
     <div class="modal-content modal-glow">
       <div class="modal-header">
-        <h2 id="goalTitle"><i class="fa-solid fa-sliders"></i> ตั้งเป้าประจำสัปดาห์</h2>
-        <button type="button" class="icon-btn" data-close-modal="goalModal" aria-label="ปิด">&times;</button>
+        <h2><i class="fa-solid fa-calendar-plus"></i> สร้างสัปดาห์ใหม่</h2>
+        <button class="icon-btn" type="button" data-close="weekModal">&times;</button>
       </div>
-      <form id="goalForm">
+      <form id="weekForm">
         <div class="form-group">
-          <label for="goalPeopleInput">เป้าจำนวนคนที่ต้องส่ง (คน)</label>
-          <input type="number" id="goalPeopleInput" min="0" step="1" placeholder="เว้น 0 เพื่อใช้จำนวนสมาชิกทั้งหมด" />
-          <span class="hint">ถ้าตั้งเป็น 0 ระบบจะใช้จำนวนสมาชิกทั้งหมดในสัปดาห์นี้เป็นเป้าอัตโนมัติ</span>
+          <label for="weekLabelInput">ชื่อสัปดาห์</label>
+          <input id="weekLabelInput" type="text" required placeholder="เช่น สัปดาห์ที่ 1 (1 - 7 ม.ค.)" />
         </div>
         <div class="form-group">
-          <label for="goalNoteInput">ข้อความเป้าหมาย (แสดงใต้หัวข้อ, ถ้ามี)</label>
-          <input type="text" id="goalNoteInput" maxlength="80" placeholder="เช่น เป้าเก็บเงินรอบนี้ ครบก่อนวันอาทิตย์" />
+          <label for="weekTargetInput">ยอดเป้าต่อคน</label>
+          <input id="weekTargetInput" type="number" min="0" step="1" value="300000" required />
+          <div class="preset-chips">
+            <button type="button" class="preset-chip" data-target="150000">150,000</button>
+            <button type="button" class="preset-chip" data-target="300000">300,000</button>
+            <button type="button" class="preset-chip" data-target="500000">500,000</button>
+          </div>
         </div>
-        <button type="submit" id="saveGoalBtn" class="btn btn-primary full-width">
-          <i class="fa-solid fa-floppy-disk"></i> บันทึกเป้าหมาย
-        </button>
+        <label class="check-row" style="margin-bottom: 14px;">
+          <input id="copyRosterCheck" type="checkbox" checked />
+          <span>ดึงรายชื่อสมาชิกจากทะเบียน Fam เข้าสัปดาห์นี้ทันที</span>
+        </label>
+        <button type="submit" class="btn btn-primary full-width">สร้างสัปดาห์</button>
       </form>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <!-- Confirm Modal -->
+  <div id="confirmModal" class="modal modal-top hidden">
+    <div class="modal-backdrop" data-close="confirmModal"></div>
+    <div class="modal-content confirm-box modal-glow">
+      <div class="confirm-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+      <h2 id="confirmTitle">ยืนยันการลบ</h2>
+      <p id="confirmDesc" class="confirm-desc"></p>
+      <div class="modal-footer-actions" style="margin-top: 18px;">
+        <button id="confirmCancelBtn" type="button" class="btn btn-secondary full-width">ยกเลิก</button>
+        <button id="confirmOkBtn" type="button" class="btn btn-danger full-width">ยืนยัน</button>
+      </div>
+    </div>
+  </div>
 
-  <script type="module" src="app.js"></script>
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="app.js?v=3"></script>
 </body>
 </html>

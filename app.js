@@ -3,12 +3,11 @@ import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDocs, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch
+  getFirestore, collection, doc, setDoc, updateDoc, deleteDoc,
+  onSnapshot, query, orderBy, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-// ======================================================
-// Firebase Config (TUMMAIKUB)
-// ======================================================
+// ใส่ Firebase Config ของโปรเจกต์ TUMMAIKUB
 const firebaseConfig = {
   apiKey: "AIzaSyDvdbJpwjlkRh9TbhkeWH4JZtNtRY4ia-k",
   authDomain: "tummaikub.firebaseapp.com",
@@ -19,65 +18,122 @@ const firebaseConfig = {
   measurementId: "G-S8MDDJ3D3K"
 };
 
-const DEFAULT_TARGET = 300000;
+const hasConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+let auth = null;
+let db = null;
 
-const el = (id) => document.getElementById(id);
-
-function fmtMoney(n) {
-  const num = Number(n || 0);
-  if (Math.abs(num) >= 1_000_000) {
-    const mVal = num / 1_000_000;
-    const rounded = Math.round(mVal * 10) / 10;
-    const str = Number.isInteger(rounded)
-      ? rounded.toLocaleString("en-US")
-      : rounded.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    return `${str}m`;
-  }
-  return num.toLocaleString("en-US");
+if (hasConfig) {
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+} else {
+  document.getElementById("configAlert")?.classList.remove("hidden");
 }
 
-function fullMoneyTitle(n) {
-  return Number(n || 0).toLocaleString("en-US");
+// ===== Clock (Asia/Bangkok) =====
+function startClock() {
+  const clockEl = document.getElementById("liveClock");
+  const dateEl = document.getElementById("liveDate");
+  const tick = () => {
+    const now = new Date();
+    if (clockEl) {
+      clockEl.textContent = now.toLocaleTimeString("th-TH", {
+        timeZone: "Asia/Bangkok",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+    if (dateEl) {
+      dateEl.textContent = now.toLocaleDateString("th-TH", {
+        timeZone: "Asia/Bangkok",
+        day: "numeric",
+        month: "short"
+      });
+    }
+  };
+  tick();
+  setInterval(tick, 1000);
 }
 
-let toastTimer;
-function showToast(msg, isError = false) {
-  const toast = el("toast");
-  toast.textContent = msg;
-  toast.className = isError ? "toast error" : "toast";
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.add("hidden"), 3000);
+// ===== YouTube Music Toggle & Controls =====
+function setupMusicPlayer() {
+  const drawer = document.getElementById("musicDrawer");
+  const toggleBtn = document.getElementById("toggleMusicBtn");
+  const closeBtn = document.getElementById("musicCloseBtn");
+  const playToggle = document.getElementById("musicPlayToggle");
+  const muteToggle = document.getElementById("musicMuteToggle");
+  const iframe = document.getElementById("ytMusicFrame");
+
+  let isPlaying = false;
+  let isMuted = false;
+
+  const postYT = (func, args = []) => {
+    iframe?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func, args }),
+      "*"
+    );
+  };
+
+  const setDrawerOpen = (open) => {
+    drawer?.classList.toggle("hidden", !open);
+    toggleBtn?.classList.toggle("active", open);
+    toggleBtn?.setAttribute("aria-expanded", String(open));
+  };
+
+  toggleBtn?.addEventListener("click", () => {
+    const isHidden = drawer?.classList.contains("hidden");
+    setDrawerOpen(Boolean(isHidden));
+  });
+
+  closeBtn?.addEventListener("click", () => {
+    postYT("pauseVideo");
+    isPlaying = false;
+    updatePlayBtn();
+    setDrawerOpen(false);
+  });
+
+  const updatePlayBtn = () => {
+    if (!playToggle) return;
+    playToggle.innerHTML = isPlaying
+      ? '<i class="fa-solid fa-pause"></i><span>หยุด</span>'
+      : '<i class="fa-solid fa-play"></i><span>เล่น</span>';
+  };
+
+  playToggle?.addEventListener("click", () => {
+    if (isPlaying) {
+      postYT("pauseVideo");
+      isPlaying = false;
+    } else {
+      postYT("playVideo");
+      isPlaying = true;
+    }
+    updatePlayBtn();
+  });
+
+  muteToggle?.addEventListener("click", () => {
+    isMuted = !isMuted;
+    postYT(isMuted ? "mute" : "unMute");
+    muteToggle.innerHTML = isMuted
+      ? '<i class="fa-solid fa-volume-xmark"></i>'
+      : '<i class="fa-solid fa-volume-high"></i>';
+  });
 }
 
-// ======================================================
-// Pink Aura + Sparkle Particle Background
-// ======================================================
-(function initParticles() {
-  const canvas = el("particleCanvas");
+// ===== Subtle Background Particles =====
+function startParticles() {
+  const canvas = document.getElementById("particleCanvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
   let w = (canvas.width = window.innerWidth);
   let h = (canvas.height = window.innerHeight);
 
-  const colors = [
-    "rgba(249, 168, 212, 0.85)",
-    "rgba(244, 114, 182, 0.75)",
-    "rgba(232, 121, 249, 0.65)",
-    "rgba(255, 245, 250, 0.9)"
-  ];
-
-  const count = Math.min(68, Math.max(26, Math.floor((w * h) / 22000)));
-  const dots = Array.from({ length: count }, (_, i) => ({
+  const dots = Array.from({ length: 28 }, () => ({
     x: Math.random() * w,
     y: Math.random() * h,
-    r: 1.2 + Math.random() * 2.5,
-    vx: (Math.random() - 0.5) * 0.35,
-    vy: -0.22 - Math.random() * 0.48,
-    phase: Math.random() * Math.PI * 2,
-    isStar: i % 4 === 0,
-    color: colors[Math.floor(Math.random() * colors.length)]
+    r: Math.random() * 2 + 0.6,
+    vy: Math.random() * 0.35 + 0.12,
+    a: Math.random() * 0.45 + 0.15
   }));
 
   window.addEventListener("resize", () => {
@@ -85,816 +141,474 @@ function showToast(msg, isError = false) {
     h = canvas.height = window.innerHeight;
   });
 
-  function drawSparkle(x, y, radius) {
-    ctx.beginPath();
-    ctx.moveTo(x, y - radius * 2.2);
-    ctx.quadraticCurveTo(x, y, x + radius * 2.2, y);
-    ctx.quadraticCurveTo(x, y, x, y + radius * 2.2);
-    ctx.quadraticCurveTo(x, y, x - radius * 2.2, y);
-    ctx.quadraticCurveTo(x, y, x, y - radius * 2.2);
-    ctx.fill();
-  }
-
-  function tick() {
+  const draw = () => {
     ctx.clearRect(0, 0, w, h);
     for (const d of dots) {
-      d.x += d.vx;
-      d.y += d.vy;
-      d.phase += 0.04;
-      if (d.y < -16) { d.y = h + 16; d.x = Math.random() * w; }
-      if (d.x < -16) d.x = w + 16;
-      if (d.x > w + 16) d.x = -16;
-
-      const alpha = 0.3 + 0.7 * Math.abs(Math.sin(d.phase));
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = d.color;
-      ctx.shadowColor = "rgba(244, 114, 182, 0.85)";
-      ctx.shadowBlur = d.isStar ? 10 : 6;
-      if (d.isStar) {
-        drawSparkle(d.x, d.y, d.r * 0.9);
-      } else {
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
+      d.y -= d.vy;
+      if (d.y < -10) { d.y = h + 10; d.x = Math.random() * w; }
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(249, 168, 212, ${d.a})`;
+      ctx.fill();
     }
-    requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
-})();
+    requestAnimationFrame(draw);
+  };
+  draw();
+}
 
-// ======================================================
-// Modal & Confirm Pop-up Helpers
-// ======================================================
-const openModal = (id) => el(id).classList.remove("hidden");
-const closeModal = (id) => el(id).classList.add("hidden");
+// ===== App State =====
+const state = {
+  isAdmin: false,
+  weeks: [],
+  currentWeekId: "",
+  members: [],
+  roster: [],
+  filter: "all",
+  search: "",
+  unsubWeeks: null,
+  unsubMembers: null,
+  unsubRoster: null,
+  confirmCallback: null
+};
 
-let pendingConfirmAction = null;
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n || 0).toLocaleString("th-TH");
 
-function openConfirmPopup({ title, message, onConfirm }) {
-  el("confirmTitle").textContent = title || "ยืนยันการลบ";
-  el("confirmMessage").textContent = message || "ต้องการดำเนินการต่อใช่ไหม?";
-  pendingConfirmAction = onConfirm;
+let toastTimer = null;
+function showToast(msg, isError = false) {
+  const el = $("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.toggle("error", isError);
+  el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 2800);
+}
+
+function openModal(id) { $(id)?.classList.remove("hidden"); }
+function closeModal(id) { $(id)?.classList.add("hidden"); }
+
+function askConfirm(title, desc, cb) {
+  $("confirmTitle").textContent = title;
+  $("confirmDesc").textContent = desc;
+  state.confirmCallback = cb;
   openModal("confirmModal");
 }
 
-function closeConfirmPopup() {
-  pendingConfirmAction = null;
-  closeModal("confirmModal");
+function syncAdminUI() {
+  const show = state.isAdmin;
+  $("viewModeBtn").classList.toggle("active", !show);
+  $("adminModeBtn").classList.toggle("active", show);
+  $("rosterBtn").classList.toggle("hidden", !show);
+  $("logoutBtn").classList.toggle("hidden", !show);
+  $("addWeekBtn").classList.toggle("hidden", !show);
+  $("deleteWeekBtn").classList.toggle("hidden", !show);
+  $("adminQuickPanel").classList.toggle("hidden", !show);
+  $("actionTh").classList.toggle("hidden", !show);
+  renderMembers();
 }
 
-el("cancelConfirmBtn").addEventListener("click", closeConfirmPopup);
-el("acceptConfirmBtn").addEventListener("click", async () => {
-  const fn = pendingConfirmAction;
-  closeConfirmPopup();
-  if (typeof fn === "function") await fn();
-});
+function renderSummary() {
+  const week = state.weeks.find((w) => w.id === state.currentWeekId);
+  const totalMembers = state.members.length;
+  const collected = state.members.reduce((s, m) => s + Number(m.paid || 0), 0);
+  const target = state.members.reduce((s, m) => s + Number(m.target ?? week?.target ?? 300000), 0);
+  const paidCount = state.members.filter((m) => Number(m.paid || 0) >= Number(m.target ?? week?.target ?? 300000) && target > 0).length;
+  const unpaidCount = Math.max(0, totalMembers - paidCount);
+  const remaining = Math.max(0, target - collected);
+  const pct = target > 0 ? Math.min(100, Math.round((collected / target) * 100)) : 0;
 
-el("loginBtn").addEventListener("click", () => openModal("loginModal"));
-document.querySelectorAll("[data-close-modal]").forEach((node) => {
-  node.addEventListener("click", () => {
-    const id = node.dataset.closeModal;
-    if (id === "confirmModal") closeConfirmPopup();
-    else closeModal(id);
+  $("weekChip").textContent = week ? week.label : "ยังไม่มีสัปดาห์";
+  $("goalChip").textContent = pct >= 100 && totalMembers > 0 ? "ครบเป้าแล้ว!" : `เป้าต่อคน ${fmt(week?.target || 300000)}`;
+  $("goalChip").classList.toggle("done", pct >= 100 && totalMembers > 0);
+
+  $("totalCollected").textContent = fmt(collected);
+  $("totalTarget").textContent = fmt(target);
+  $("progressPercent").textContent = `${pct}%`;
+  $("progressFill").style.width = `${pct}%`;
+
+  $("memberCount").textContent = fmt(totalMembers);
+  $("paidCount").textContent = fmt(paidCount);
+  $("unpaidCount").textContent = fmt(unpaidCount);
+  $("remainingAmount").textContent = fmt(remaining);
+}
+
+function renderQuickSelect() {
+  const sel = $("quickMemberSelect");
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">-- เลือกสมาชิก --</option>' + state.members
+    .map((m) => `<option value="${m.id}">${escapeHtml(m.name)} (${fmt(m.paid)}/${fmt(m.target || 300000)})</option>`)
+    .join("");
+  if (state.members.some((m) => m.id === cur)) sel.value = cur;
+}
+
+function escapeHtml(s = "") {
+  return String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function renderMembers() {
+  const tbody = $("memberTableBody");
+  const q = state.search.trim().toLowerCase();
+  const weekTarget = state.weeks.find((w) => w.id === state.currentWeekId)?.target || 300000;
+
+  const list = state.members.filter((m) => {
+    const target = Number(m.target ?? weekTarget);
+    const paid = Number(m.paid || 0);
+    const isPaid = paid >= target && target > 0;
+    if (state.filter === "paid" && !isPaid) return false;
+    if (state.filter === "unpaid" && isPaid) return false;
+    if (!q) return true;
+    return [m.name, m.phone, m.note].some((v) => String(v || "").toLowerCase().includes(q));
   });
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
-    if (!el("confirmModal").classList.contains("hidden")) {
-      closeConfirmPopup();
-      return;
-    }
-    ["loginModal", "editMemberModal", "goalModal", "newWeekModal", "rosterModal"].forEach(closeModal);
+
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="${state.isAdmin ? 6 : 5}" class="empty-state">ไม่พบข้อมูลสมาชิก</td></tr>`;
+    return;
   }
-});
 
-el("togglePassBtn").addEventListener("click", () => {
-  const input = el("adminPassword");
-  const isPass = input.type === "password";
-  input.type = isPass ? "text" : "password";
-  el("togglePassBtn").innerHTML = isPass
-    ? '<i class="fa-regular fa-eye-slash"></i>'
-    : '<i class="fa-regular fa-eye"></i>';
-});
+  tbody.innerHTML = list.map((m) => {
+    const target = Number(m.target ?? weekTarget);
+    const paid = Number(m.paid || 0);
+    const statusClass = paid >= target && target > 0 ? "paid" : paid > 0 ? "partial" : "unpaid";
+    const statusIcon = statusClass === "paid" ? "fa-check" : statusClass === "partial" ? "fa-clock" : "fa-xmark";
 
-// ======================================================
-// State
-// ======================================================
-let auth = null;
-let db = null;
-let currentUser = null;
-let adminMode = "view";
-let weekIds = [];
-let currentWeekId = "";
-let currentWeekMeta = { goalPeople: 0, goalNote: "" };
-let currentFilter = "all";
-let members = [];
-let roster = [];
-let unsubMembers = null;
-let unsubWeekMeta = null;
-let unsubRoster = null;
+    return `
+      <tr>
+        <td><span class="status-badge ${statusClass}"><i class="fa-solid ${statusIcon}"></i></span></td>
+        <td><strong>${escapeHtml(m.name)}</strong></td>
+        <td class="hide-xs">${escapeHtml(m.phone || "-")}</td>
+        <td>${fmt(paid)} / ${fmt(target)}</td>
+        <td class="hide-xs">${escapeHtml(m.note || "-")}</td>
+        ${state.isAdmin ? `
+          <td>
+            <div class="action-group">
+              <button class="btn btn-secondary btn-sm" data-edit="${m.id}" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-green-soft btn-sm" data-full="${m.id}" title="เติมเต็มเป้า"><i class="fa-solid fa-check"></i></button>
+            </div>
+          </td>
+        ` : ""}
+      </tr>
+    `;
+  }).join("");
 
-const isEditMode = () => !!currentUser && adminMode === "edit";
-
-function applyAdminUI() {
-  const loggedIn = !!currentUser;
-  const editing = isEditMode();
-
-  el("loginBtn").classList.toggle("hidden", loggedIn);
-  el("logoutBtn").classList.toggle("hidden", !loggedIn);
-  el("modeSwitchWrap").classList.toggle("hidden", !loggedIn);
-
-  el("modeViewBtn").classList.toggle("active", adminMode === "view");
-  el("modeEditBtn").classList.toggle("active", adminMode === "edit");
-
-  document.querySelectorAll(".edit-only").forEach((node) => {
-    node.classList.toggle("hidden", !editing);
+  tbody.querySelectorAll("[data-edit]").forEach((btn) => {
+    btn.addEventListener("click", () => openEditMember(btn.dataset.edit));
   });
-
-  renderAll();
-}
-
-el("modeViewBtn").addEventListener("click", () => { adminMode = "view"; applyAdminUI(); });
-el("modeEditBtn").addEventListener("click", () => { adminMode = "edit"; applyAdminUI(); });
-
-document.querySelectorAll(".seg-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    currentFilter = btn.dataset.filter;
-    renderAll();
-  });
-});
-el("searchInput").addEventListener("input", renderAll);
-
-el("copyUnpaidBtn").addEventListener("click", async () => {
-  const unpaid = members.filter((m) => !m.paid);
-  if (unpaid.length === 0) return showToast("ส่งครบทุกคนแล้ว ไม่มีรายการค้าง");
-  const lines = unpaid.map((m, i) => {
-    const remain = Math.max(0, Number(m.targetAmount ?? DEFAULT_TARGET) - Number(m.paidAmount || 0));
-    const phoneTxt = m.phone ? ` | โทร ${m.phone}` : "";
-    return `${i + 1}. ${m.name}${phoneTxt} (ค้าง ${fmtMoney(remain)})`;
-  });
-  const text = `📋 รายชื่อยังไม่ส่งเงิน Family TUMMAIKUB (${currentWeekId})\n` + lines.join("\n");
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast(`คัดลอกรายชื่อ ${unpaid.length} คนแล้ว`);
-  } catch {
-    showToast("เบราว์เซอร์ไม่อนุญาตให้คัดลอกอัตโนมัติ", true);
-  }
-});
-
-// ======================================================
-// Firebase Init
-// ======================================================
-const hasConfig = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("วาง_");
-if (!hasConfig) {
-  el("configAlert").classList.remove("hidden");
-  el("configAlertText").textContent = "ยังไม่ได้ใส่ firebaseConfig ในไฟล์ app.js";
-} else {
-  try {
-    const app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    db = getFirestore(app);
-
-    onAuthStateChanged(auth, (user) => {
-      currentUser = user;
-      if (!user) adminMode = "view";
-      applyAdminUI();
-    });
-
-    subscribeRoster();
-    loadWeeks();
-  } catch (err) {
-    el("configAlert").classList.remove("hidden");
-    el("configAlertText").textContent = "เชื่อมต่อ Firebase ไม่สำเร็จ: " + err.message;
-  }
-}
-
-// ======================================================
-// Firestore: ทะเบียน Fam (Roster — ชื่อ + เบอร์โทรในเกม)
-// ======================================================
-function subscribeRoster() {
-  if (unsubRoster) unsubRoster();
-  if (!db) return;
-
-  unsubRoster = onSnapshot(collection(db, "roster"), (snap) => {
-    roster = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    roster.sort((a, b) => (a.name || "").localeCompare(b.name || "", "th"));
-    renderRosterModal();
-    renderQuickPayDropdown();
+  tbody.querySelectorAll("[data-full]").forEach((btn) => {
+    btn.addEventListener("click", () => fillMemberFull(btn.dataset.full));
   });
 }
 
-function renderRosterModal() {
-  const list = el("rosterList");
-  el("rosterCountText").textContent = `สมาชิกในทะเบียน: ${roster.length} คน`;
-  list.innerHTML = "";
-
-  if (roster.length === 0) {
+function renderRoster() {
+  $("rosterCountText").textContent = `สมาชิกในทะเบียน: ${state.roster.length} คน`;
+  const list = $("rosterList");
+  if (!state.roster.length) {
     list.innerHTML = '<div class="empty-state">ยังไม่มีรายชื่อในทะเบียน Fam</div>';
     return;
   }
+  list.innerHTML = state.roster.map((r) => `
+    <div class="roster-row">
+      <div class="roster-info">
+        <span class="roster-name">${escapeHtml(r.name)}</span>
+        <span class="roster-phone">เบอร์ในเกม: ${escapeHtml(r.phone || "-")}</span>
+      </div>
+      <button class="btn btn-danger btn-sm" data-del-roster="${r.id}">
+        <i class="fa-solid fa-trash"></i> ลบ
+      </button>
+    </div>
+  `).join("");
 
-  roster.forEach((r) => {
-    const row = document.createElement("div");
-    row.className = "roster-row";
-
-    const info = document.createElement("div");
-    info.className = "roster-info";
-    info.innerHTML = `
-      <span class="roster-name"></span>
-      <span class="roster-phone"></span>
-    `;
-    info.querySelector(".roster-name").textContent = r.name || "-";
-    info.querySelector(".roster-phone").textContent = `เบอร์ในเกม: ${r.phone || "-"}`;
-
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "btn btn-sm btn-danger";
-    delBtn.innerHTML = '<i class="fa-solid fa-trash"></i> ลบ';
-    delBtn.onclick = () => deleteRosterMember(r);
-
-    row.append(info, delBtn);
-    list.appendChild(row);
+  list.querySelectorAll("[data-del-roster]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = state.roster.find((x) => x.id === btn.dataset.delRoster);
+      askConfirm("ลบออกจากทะเบียน Fam", `ต้องการลบ ${item?.name || ""} ออกจากทะเบียนหรือไม่?`, async () => {
+        await deleteDoc(doc(db, "roster", btn.dataset.delRoster));
+        showToast("ลบออกจากทะเบียนแล้ว");
+      });
+    });
   });
 }
 
-el("openRosterBtn").addEventListener("click", () => {
-  renderRosterModal();
-  openModal("rosterModal");
-});
+function subscribeMembers(weekId) {
+  state.unsubMembers?.();
+  state.members = [];
+  if (!db || !weekId) { renderSummary(); renderMembers(); renderQuickSelect(); return; }
 
-el("rosterAddForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const btn = el("rosterAddBtn");
-  btn.disabled = true;
-  try {
-    const name = el("rosterName").value.trim();
-    const phone = el("rosterPhone").value.trim();
-    const id = "r_" + Date.now();
-    await setDoc(doc(db, "roster", id), { name, phone, targetAmount: DEFAULT_TARGET });
-    el("rosterName").value = "";
-    el("rosterPhone").value = "";
-    showToast(`เพิ่ม ${name} เข้าทะเบียน Fam แล้ว`);
-  } catch (err) {
-    showToast("เพิ่มไม่สำเร็จ: " + err.message, true);
-  } finally {
-    btn.disabled = false;
-  }
-});
+  const q = query(collection(db, "weeks", weekId, "members"), orderBy("name"));
+  state.unsubMembers = onSnapshot(q, (snap) => {
+    state.members = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderSummary();
+    renderMembers();
+    renderQuickSelect();
+  });
+}
 
-function deleteRosterMember(r) {
-  openConfirmPopup({
-    title: "ลบออกจากทะเบียน Fam",
-    message: `ต้องการลบ "${r.name}" ออกจากทะเบียน Fam ใช่ไหม?`,
-    onConfirm: async () => {
-      try {
-        await deleteDoc(doc(db, "roster", r.id));
-        showToast(`ลบ ${r.name} ออกจากทะเบียนแล้ว`);
-      } catch (err) {
-        showToast("ลบไม่สำเร็จ: " + err.message, true);
-      }
+function subscribeRoster() {
+  if (!db || state.unsubRoster) return;
+  const q = query(collection(db, "roster"), orderBy("name"));
+  state.unsubRoster = onSnapshot(q, (snap) => {
+    state.roster = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderRoster();
+  });
+}
+
+function subscribeWeeks() {
+  if (!db) return;
+  const q = query(collection(db, "weeks"), orderBy("createdAt", "desc"));
+  state.unsubWeeks = onSnapshot(q, (snap) => {
+    state.weeks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const sel = $("weekSelect");
+    sel.innerHTML = state.weeks.map((w) => `<option value="${w.id}">${escapeHtml(w.label)}</option>`).join("");
+
+    if (!state.weeks.length) {
+      state.currentWeekId = "";
+      subscribeMembers("");
+      return;
+    }
+    if (!state.weeks.some((w) => w.id === state.currentWeekId)) {
+      state.currentWeekId = state.weeks[0].id;
+    }
+    sel.value = state.currentWeekId;
+    subscribeMembers(state.currentWeekId);
+  });
+}
+
+function openEditMember(id) {
+  const m = state.members.find((x) => x.id === id);
+  const weekTarget = state.weeks.find((w) => w.id === state.currentWeekId)?.target || 300000;
+  $("memberModalTitle").textContent = m ? "แก้ไขข้อมูลสมาชิก" : "เพิ่มสมาชิกในสัปดาห์";
+  $("memberIdInput").value = m?.id || "";
+  $("memberNameInput").value = m?.name || "";
+  $("memberPhoneInput").value = m?.phone || "";
+  $("memberTargetInput").value = m?.target ?? weekTarget;
+  $("memberPaidInput").value = m?.paid ?? 0;
+  $("memberNoteInput").value = m?.note || "";
+  $("deleteMemberBtn").classList.toggle("hidden", !m);
+  openModal("memberModal");
+}
+
+async function fillMemberFull(id) {
+  const m = state.members.find((x) => x.id === id);
+  const weekTarget = state.weeks.find((w) => w.id === state.currentWeekId)?.target || 300000;
+  if (!m || !state.currentWeekId) return;
+  await updateDoc(doc(db, "weeks", state.currentWeekId, "members", id), {
+    paid: Number(m.target ?? weekTarget)
+  });
+  showToast(`เติมเต็มยอดให้ ${m.name} แล้ว`);
+}
+
+function bindEvents() {
+  document.querySelectorAll("[data-close]").forEach((el) => {
+    el.addEventListener("click", () => closeModal(el.dataset.close));
+  });
+
+  $("adminModeBtn").addEventListener("click", () => {
+    if (state.isAdmin) return;
+    if (!hasConfig) return showToast("ยังไม่ได้ตั้งค่า Firebase Config", true);
+    openModal("loginModal");
+  });
+  $("viewModeBtn").addEventListener("click", () => {
+    if (!state.isAdmin) return;
+    askConfirm("ออกจากโหมดแอดมิน", "กลับสู่โหมดผู้ชมหรือไม่?", async () => {
+      await signOut(auth);
+    });
+  });
+  $("logoutBtn").addEventListener("click", async () => {
+    await signOut(auth);
+    showToast("ออกจากระบบแล้ว");
+  });
+
+  $("togglePassBtn").addEventListener("click", () => {
+    const inp = $("loginPassword");
+    const isPass = inp.type === "password";
+    inp.type = isPass ? "text" : "password";
+    $("togglePassBtn").innerHTML = `<i class="fa-regular ${isPass ? "fa-eye-slash" : "fa-eye"}"></i>`;
+  });
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await signInWithEmailAndPassword(auth, $("loginEmail").value.trim(), $("loginPassword").value);
+      closeModal("loginModal");
+      $("loginForm").reset();
+      showToast("เข้าสู่ระบบแอดมินสำเร็จ");
+    } catch {
+      showToast("อีเมลหรือรหัสผ่านไม่ถูกต้อง", true);
     }
   });
-}
 
-el("syncRosterBtn").addEventListener("click", async () => {
-  if (!currentWeekId) return showToast("กรุณาสร้างสัปดาห์ก่อน", true);
-  if (roster.length === 0) return showToast("ยังไม่มีรายชื่อในทะเบียน Fam", true);
+  $("weekSelect").addEventListener("change", (e) => {
+    state.currentWeekId = e.target.value;
+    subscribeMembers(state.currentWeekId);
+  });
 
-  const btn = el("syncRosterBtn");
-  btn.disabled = true;
-  try {
-    const existingNames = new Set(members.map((m) => (m.name || "").trim().toLowerCase()));
+  $("searchInput").addEventListener("input", (e) => {
+    state.search = e.target.value;
+    renderMembers();
+  });
+
+  document.querySelectorAll(".seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.filter = btn.dataset.filter;
+      renderMembers();
+    });
+  });
+
+  $("quickPayForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("quickMemberSelect").value;
+    const addAmt = Number($("quickAmountInput").value || 0);
+    const note = $("quickNoteInput").value.trim();
+    const m = state.members.find((x) => x.id === id);
+    if (!m || !state.currentWeekId) return;
+
+    const payload = { paid: Number(m.paid || 0) + addAmt };
+    if (note) payload.note = note;
+    await updateDoc(doc(db, "weeks", state.currentWeekId, "members", id), payload);
+    $("quickAmountInput").value = "";
+    $("quickNoteInput").value = "";
+    showToast(`บันทึกยอดให้ ${m.name} แล้ว`);
+  });
+
+  $("openAddMemberBtn").addEventListener("click", () => openEditMember(""));
+
+  $("fillTargetBtn").addEventListener("click", () => {
+    $("memberPaidInput").value = $("memberTargetInput").value || 0;
+  });
+  $("resetZeroBtn").addEventListener("click", () => {
+    $("memberPaidInput").value = 0;
+  });
+
+  $("memberForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.currentWeekId) return;
+    const id = $("memberIdInput").value;
+    const data = {
+      name: $("memberNameInput").value.trim(),
+      phone: $("memberPhoneInput").value.trim(),
+      target: Number($("memberTargetInput").value || 0),
+      paid: Number($("memberPaidInput").value || 0),
+      note: $("memberNoteInput").value.trim()
+    };
+    if (id) {
+      await updateDoc(doc(db, "weeks", state.currentWeekId, "members", id), data);
+    } else {
+      await setDoc(doc(collection(db, "weeks", state.currentWeekId, "members")), data);
+    }
+    closeModal("memberModal");
+    showToast("บันทึกข้อมูลสมาชิกแล้ว");
+  });
+
+  $("deleteMemberBtn").addEventListener("click", () => {
+    const id = $("memberIdInput").value;
+    const name = $("memberNameInput").value;
+    if (!id || !state.currentWeekId) return;
+    askConfirm("ลบสมาชิก", `ต้องการลบ ${name} ออกจากสัปดาห์นี้หรือไม่?`, async () => {
+      await deleteDoc(doc(db, "weeks", state.currentWeekId, "members", id));
+      closeModal("memberModal");
+      showToast("ลบสมาชิกแล้ว");
+    });
+  });
+
+  $("rosterBtn").addEventListener("click", () => {
+    subscribeRoster();
+    openModal("rosterModal");
+  });
+
+  $("rosterAddForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("rosterNameInput").value.trim();
+    const phone = $("rosterPhoneInput").value.trim();
+    if (!name) return;
+    await setDoc(doc(collection(db, "roster")), { name, phone });
+    $("rosterNameInput").value = "";
+    $("rosterPhoneInput").value = "";
+    showToast("เพิ่มเข้าทะเบียน Fam แล้ว");
+  });
+
+  $("syncRosterBtn").addEventListener("click", async () => {
+    if (!state.currentWeekId || !state.roster.length) return;
+    const weekTarget = state.weeks.find((w) => w.id === state.currentWeekId)?.target || 300000;
+    const existing = new Set(state.members.map((m) => m.name.trim().toLowerCase()));
     const batch = writeBatch(db);
     let added = 0;
 
-    roster.forEach((r, idx) => {
-      const key = (r.name || "").trim().toLowerCase();
-      if (!key || existingNames.has(key)) return;
-      const ref = doc(db, "weeks", currentWeekId, "members", `${r.id}_${idx}`);
-      batch.set(ref, {
-        name: r.name,
-        phone: r.phone || "",
-        targetAmount: Number(r.targetAmount ?? DEFAULT_TARGET),
-        paidAmount: 0,
-        paid: false,
-        note: ""
-      });
+    for (const r of state.roster) {
+      if (existing.has(r.name.trim().toLowerCase())) continue;
+      const ref = doc(collection(db, "weeks", state.currentWeekId, "members"));
+      batch.set(ref, { name: r.name, phone: r.phone || "", target: weekTarget, paid: 0, note: "" });
       added++;
-    });
-
-    if (added === 0) {
-      showToast("รายชื่อในสัปดาห์นี้ครบตามทะเบียน Fam อยู่แล้ว");
-    } else {
+    }
+    if (added) {
       await batch.commit();
-      showToast(`ดึงรายชื่อเพิ่ม ${added} คนเข้าสัปดาห์ ${currentWeekId}`);
-    }
-  } catch (err) {
-    showToast("ดึงรายชื่อไม่สำเร็จ: " + err.message, true);
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-// ======================================================
-// Dropdown บันทึกส่งเงินด่วน (รวมทะเบียน Fam + ข้อมูลสัปดาห์)
-// ======================================================
-function renderQuickPayDropdown() {
-  const sel = el("quickMemberSelect");
-  const prevVal = sel.value;
-  sel.innerHTML = '<option value="">-- เลือกชื่อคนใน Fam --</option>';
-
-  const mergedMap = new Map();
-
-  roster.forEach((r) => {
-    const key = (r.name || "").trim().toLowerCase();
-    if (!key) return;
-    mergedMap.set(key, {
-      name: r.name,
-      phone: r.phone || "",
-      targetAmount: Number(r.targetAmount ?? DEFAULT_TARGET),
-      paidAmount: 0,
-      paid: false,
-      note: ""
-    });
-  });
-
-  members.forEach((m) => {
-    const key = (m.name || "").trim().toLowerCase();
-    if (!key) return;
-    const base = mergedMap.get(key) || {};
-    mergedMap.set(key, {
-      ...base,
-      name: m.name,
-      phone: m.phone || base.phone || "",
-      targetAmount: Number(m.targetAmount ?? base.targetAmount ?? DEFAULT_TARGET),
-      paidAmount: Number(m.paidAmount || 0),
-      paid: !!m.paid,
-      note: m.note || ""
-    });
-  });
-
-  const mergedList = [...mergedMap.values()].sort((a, b) =>
-    (a.name || "").localeCompare(b.name || "", "th")
-  );
-
-  mergedList.forEach((m) => {
-    const opt = document.createElement("option");
-    opt.value = m.name;
-    opt.dataset.target = Number(m.targetAmount ?? DEFAULT_TARGET);
-    opt.dataset.paidAmount = Number(m.paidAmount || 0);
-    opt.dataset.note = m.note || "";
-    opt.textContent = `${m.paid ? "✓" : "✕"} ${m.name}`;
-    sel.appendChild(opt);
-  });
-
-  if (prevVal && [...sel.options].some((o) => o.value === prevVal)) {
-    sel.value = prevVal;
-  }
-}
-
-el("quickMemberSelect").addEventListener("change", (e) => {
-  const opt = e.target.selectedOptions[0];
-  if (!opt || !opt.value) {
-    el("quickTargetHint").textContent = "เลือกชื่อจาก Fam แล้วกรอกยอดเงินที่ส่ง";
-    return;
-  }
-  const target = Number(opt.dataset.target || DEFAULT_TARGET);
-  const paidAmt = Number(opt.dataset.paidAmount || 0);
-  el("quickTargetHint").textContent = `เป้าของ ${opt.value}: ${fmtMoney(target)}`;
-  el("quickPaidAmount").value = paidAmt > 0 ? paidAmt : "";
-  el("quickNote").value = opt.dataset.note || "";
-});
-
-el("quickFullBtn").addEventListener("click", () => {
-  const opt = el("quickMemberSelect").selectedOptions[0];
-  if (!opt || !opt.value) return showToast("เลือกชื่อคนใน Fam ก่อนครับ", true);
-  el("quickPaidAmount").value = Number(opt.dataset.target || DEFAULT_TARGET);
-});
-
-el("quickPayForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!currentWeekId) return showToast("กรุณาสร้างสัปดาห์ก่อน", true);
-
-  const name = el("quickMemberSelect").value.trim();
-  if (!name) return showToast("กรุณาเลือกชื่อสมาชิก", true);
-
-  const paidAmount = Math.max(0, Number(el("quickPaidAmount").value || 0));
-  const note = el("quickNote").value.trim();
-  const existing = members.find((m) => (m.name || "").toLowerCase() === name.toLowerCase());
-  const rosterMatch = roster.find((r) => (r.name || "").toLowerCase() === name.toLowerCase());
-  const phone = existing?.phone ?? rosterMatch?.phone ?? "";
-  const targetAmount = Number(existing?.targetAmount ?? rosterMatch?.targetAmount ?? DEFAULT_TARGET);
-  const paid = paidAmount >= targetAmount && targetAmount > 0;
-
-  const btn = el("quickSaveBtn");
-  btn.disabled = true;
-  try {
-    const docId = existing ? existing.id : "m_" + Date.now();
-    await setDoc(doc(db, "weeks", currentWeekId, "members", docId), {
-      name, phone, targetAmount, paidAmount, note, paid
-    }, { merge: true });
-    el("quickPaidAmount").value = "";
-    el("quickNote").value = "";
-    showToast(`บันทึกยอด ${name} (${fmtMoney(paidAmount)}) แล้ว`);
-  } catch (err) {
-    showToast("บันทึกไม่สำเร็จ: " + err.message, true);
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-// ======================================================
-// Firestore: สัปดาห์ & สมาชิก
-// ======================================================
-async function loadWeeks(selectId = null) {
-  if (!db) return;
-  try {
-    const snap = await getDocs(collection(db, "weeks"));
-    weekIds = snap.docs.map((d) => d.id).sort().reverse();
-    const sel = el("weekSelect");
-    sel.innerHTML = "";
-
-    if (weekIds.length === 0) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = "ยังไม่มีรอบสัปดาห์";
-      sel.appendChild(opt);
-      currentWeekId = "";
-      members = [];
-      renderQuickPayDropdown();
-      renderAll();
-      return;
-    }
-
-    weekIds.forEach((id) => {
-      const opt = document.createElement("option");
-      opt.value = id;
-      opt.textContent = id;
-      sel.appendChild(opt);
-    });
-
-    currentWeekId = selectId && weekIds.includes(selectId) ? selectId : weekIds[0];
-    sel.value = currentWeekId;
-    subscribeWeek(currentWeekId);
-  } catch (err) {
-    showToast("โหลดสัปดาห์ไม่สำเร็จ: " + err.message, true);
-  }
-}
-
-function subscribeWeek(weekId) {
-  if (unsubMembers) unsubMembers();
-  if (unsubWeekMeta) unsubWeekMeta();
-  if (!db || !weekId) return;
-
-  unsubWeekMeta = onSnapshot(doc(db, "weeks", weekId), (snap) => {
-    const data = snap.exists() ? snap.data() : {};
-    currentWeekMeta = {
-      goalPeople: Number(data.goalPeople || 0),
-      goalNote: data.goalNote || ""
-    };
-    renderAll();
-  });
-
-  unsubMembers = onSnapshot(collection(db, "weeks", weekId, "members"), (snap) => {
-    members = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    members.sort((a, b) => (a.name || "").localeCompare(b.name || "", "th"));
-    renderQuickPayDropdown();
-    renderAll();
-  }, (err) => {
-    showToast("อ่านข้อมูลไม่สำเร็จ: " + err.message, true);
-  });
-}
-
-el("weekSelect").addEventListener("change", (e) => {
-  currentWeekId = e.target.value;
-  subscribeWeek(currentWeekId);
-});
-
-// ======================================================
-// Render
-// ======================================================
-function renderAll() {
-  const total = members.length;
-  const paidCount = members.filter((m) => m.paid).length;
-  const unpaidCount = total - paidCount;
-  const collected = members.reduce((s, m) => s + Number(m.paidAmount || 0), 0);
-
-  const goalPeople = currentWeekMeta.goalPeople > 0 ? currentWeekMeta.goalPeople : total;
-  const pct = goalPeople > 0 ? Math.min(100, Math.round((paidCount / goalPeople) * 100)) : 0;
-
-  el("heroWeekLabel").textContent = currentWeekId || "ยังไม่ได้เลือกสัปดาห์";
-  el("statPaidHero").textContent = paidCount;
-  el("statGoalPeople").textContent = goalPeople;
-  el("statPercent").textContent = `${pct}%`;
-  el("progressBar").style.width = `${pct}%`;
-  el("statGoalMoneySub").textContent = currentWeekMeta.goalNote
-    ? currentWeekMeta.goalNote
-    : `ยอดเก็บได้ ${fmtMoney(collected)}`;
-
-  const goalChip = el("goalStatusChip");
-  if (goalPeople > 0 && paidCount >= goalPeople) {
-    goalChip.textContent = "🎉 ครบเป้าแล้ว!";
-    goalChip.className = "goal-chip done";
-  } else {
-    goalChip.textContent = `เหลืออีก ${Math.max(0, goalPeople - paidCount)} คน`;
-    goalChip.className = "goal-chip";
-  }
-
-  el("statTotal").textContent = total;
-  el("statPaid").textContent = paidCount;
-  el("statUnpaid").textContent = unpaidCount;
-  el("statCollected").textContent = fmtMoney(collected);
-  el("statCollected").title = fullMoneyTitle(collected);
-
-  const q = el("searchInput").value.trim().toLowerCase();
-  const filtered = members.filter((m) => {
-    const okName = (m.name || "").toLowerCase().includes(q) || (m.phone || "").toLowerCase().includes(q);
-    const okStatus = currentFilter === "all" || (currentFilter === "paid" ? m.paid : !m.paid);
-    return okName && okStatus;
-  });
-
-  renderTable(filtered);
-}
-
-function getStatusInfo(m) {
-  const target = Number(m.targetAmount ?? DEFAULT_TARGET);
-  const paidAmt = Number(m.paidAmount || 0);
-  if (m.paid) return { cls: "paid", icon: "fa-check" };
-  if (paidAmt > 0 && paidAmt < target) return { cls: "partial", icon: "fa-hourglass-half" };
-  return { cls: "unpaid", icon: "fa-xmark" };
-}
-
-function renderTable(list) {
-  const body = el("tableBody");
-  const editing = isEditMode();
-  body.innerHTML = "";
-
-  if (list.length === 0) {
-    const tr = document.createElement("tr");
-    const td = document.createElement("td");
-    td.colSpan = 8;
-    td.className = "empty-state";
-    td.textContent = currentWeekId ? "ไม่พบรายชื่อที่ตรงเงื่อนไข" : "ยังไม่มีข้อมูล กรุณาเข้าโหมดแก้ไขเพื่อสร้างสัปดาห์ใหม่";
-    tr.appendChild(td);
-    body.appendChild(tr);
-    return;
-  }
-
-  list.forEach((m) => {
-    const target = Number(m.targetAmount ?? DEFAULT_TARGET);
-    const paidAmt = Number(m.paidAmount || 0);
-    const remain = Math.max(0, target - paidAmt);
-    const st = getStatusInfo(m);
-
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td style="text-align:center;"><span class="status-badge ${st.cls}"><i class="fa-solid ${st.icon}"></i></span></td>
-      <td style="font-weight:600;"></td>
-      <td style="color:var(--accent);"></td>
-      <td title="${fullMoneyTitle(target)}">${fmtMoney(target)}</td>
-      <td title="${fullMoneyTitle(paidAmt)}">${fmtMoney(paidAmt)}</td>
-      <td class="${remain > 0 ? "text-red" : "text-green"}" style="font-weight:600;" title="${fullMoneyTitle(remain)}">${fmtMoney(remain)}</td>
-      <td style="color:${m.note ? "var(--text)" : "var(--muted)"}"></td>
-    `;
-    tr.children[1].textContent = m.name || "-";
-    tr.children[2].textContent = m.phone || "-";
-    tr.children[6].textContent = m.note || "-";
-
-    if (editing) {
-      const tdA = document.createElement("td");
-      const wrap = document.createElement("div");
-      wrap.className = "action-group";
-
-      const tog = document.createElement("button");
-      tog.type = "button";
-      tog.className = m.paid ? "btn btn-sm btn-red-soft" : "btn btn-sm btn-green-soft";
-      tog.innerHTML = m.paid ? '<i class="fa-solid fa-xmark"></i> ยังไม่ส่ง' : '<i class="fa-solid fa-check"></i> ส่งแล้ว';
-      tog.onclick = () => quickToggle(m, tog);
-
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "btn btn-sm btn-secondary";
-      editBtn.innerHTML = '<i class="fa-solid fa-pen"></i>';
-      editBtn.onclick = () => openEditMember(m);
-
-      wrap.append(tog, editBtn);
-      tdA.appendChild(wrap);
-      tr.appendChild(tdA);
-    }
-
-    body.appendChild(tr);
-  });
-}
-
-// ======================================================
-// Admin Actions
-// ======================================================
-async function quickToggle(member, btn) {
-  btn.disabled = true;
-  try {
-    const newPaid = !member.paid;
-    const target = Number(member.targetAmount ?? DEFAULT_TARGET);
-    await setDoc(doc(db, "weeks", currentWeekId, "members", member.id), {
-      paid: newPaid,
-      paidAmount: newPaid ? target : 0
-    }, { merge: true });
-    showToast(`${member.name}: ${newPaid ? "ส่งครบแล้ว ✓" : "ยังไม่ส่ง ✕"}`);
-  } catch (err) {
-    showToast("อัปเดตไม่สำเร็จ: " + err.message, true);
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-function openEditMember(m) {
-  el("editMemberId").value = m.id;
-  el("editMemberName").value = m.name || "";
-  el("editMemberPhone").value = m.phone || "";
-  el("editMemberTarget").value = Number(m.targetAmount ?? DEFAULT_TARGET);
-  el("editMemberPaid").value = Number(m.paidAmount || 0);
-  el("editMemberNote").value = m.note || "";
-  openModal("editMemberModal");
-}
-
-el("fillFullBtn").addEventListener("click", () => { el("editMemberPaid").value = el("editMemberTarget").value; });
-el("fillZeroBtn").addEventListener("click", () => { el("editMemberPaid").value = 0; });
-
-el("editMemberForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const id = el("editMemberId").value;
-  const name = el("editMemberName").value.trim();
-  const phone = el("editMemberPhone").value.trim();
-  const targetAmount = Math.max(0, Number(el("editMemberTarget").value || 0));
-  const paidAmount = Math.max(0, Number(el("editMemberPaid").value || 0));
-  const note = el("editMemberNote").value.trim();
-  const paid = paidAmount >= targetAmount && targetAmount > 0;
-
-  const btn = el("saveEditMemberBtn");
-  btn.disabled = true;
-  try {
-    await setDoc(doc(db, "weeks", currentWeekId, "members", id), {
-      name, phone, targetAmount, paidAmount, note, paid
-    }, { merge: true });
-    closeModal("editMemberModal");
-    showToast(`บันทึก ${name} เรียบร้อย`);
-  } catch (err) {
-    showToast("บันทึกไม่สำเร็จ: " + err.message, true);
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-el("deleteFromModalBtn").addEventListener("click", () => {
-  const id = el("editMemberId").value;
-  const name = el("editMemberName").value;
-  openConfirmPopup({
-    title: "ลบรายชื่อในสัปดาห์นี้",
-    message: `ต้องการลบ "${name}" ออกจากสัปดาห์นี้ใช่ไหม?`,
-    onConfirm: async () => {
-      try {
-        await deleteDoc(doc(db, "weeks", currentWeekId, "members", id));
-        closeModal("editMemberModal");
-        showToast(`ลบ ${name} แล้ว`);
-      } catch (err) {
-        showToast("ลบไม่สำเร็จ: " + err.message, true);
-      }
+      showToast(`ดึงรายชื่อเพิ่ม ${added} คน`);
+    } else {
+      showToast("รายชื่อครบในสัปดาห์นี้แล้ว");
     }
   });
-});
 
-el("editGoalBtn").addEventListener("click", () => {
-  if (!currentWeekId) return showToast("กรุณาสร้างสัปดาห์ก่อน", true);
-  el("goalPeopleInput").value = currentWeekMeta.goalPeople || 0;
-  el("goalNoteInput").value = currentWeekMeta.goalNote || "";
-  openModal("goalModal");
-});
-
-el("goalForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const btn = el("saveGoalBtn");
-  btn.disabled = true;
-  try {
-    await setDoc(doc(db, "weeks", currentWeekId), {
-      goalPeople: Math.max(0, Number(el("goalPeopleInput").value || 0)),
-      goalNote: el("goalNoteInput").value.trim()
-    }, { merge: true });
-    closeModal("goalModal");
-    showToast("บันทึกเป้าหมายสัปดาห์นี้แล้ว");
-  } catch (err) {
-    showToast("บันทึกเป้าหมายไม่สำเร็จ: " + err.message, true);
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-el("newWeekBtn").addEventListener("click", () => {
-  if (!db) return showToast("ยังไม่ได้เชื่อมต่อ Firebase", true);
-  const today = new Date().toISOString().slice(0, 10);
-  el("newWeekName").value = `สัปดาห์-${today}`;
-  el("newWeekGoalPeople").value = currentWeekMeta.goalPeople || 0;
-  el("copyPrevMembers").checked = roster.length > 0 || members.length > 0;
-  openModal("newWeekModal");
-});
-
-document.querySelectorAll(".preset-chip").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    const base = new Date();
-    if (chip.dataset.preset === "next") base.setDate(base.getDate() + 7);
-    el("newWeekName").value = `สัปดาห์-${base.toISOString().slice(0, 10)}`;
+  $("addWeekBtn").addEventListener("click", () => openModal("weekModal"));
+  document.querySelectorAll(".preset-chip").forEach((chip) => {
+    chip.addEventListener("click", () => { $("weekTargetInput").value = chip.dataset.target; });
   });
-});
 
-el("newWeekForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const raw = el("newWeekName").value.trim();
-  if (!raw) return;
-  const cleanId = raw.replace(/[\/\\]/g, "-");
-  const goalPeople = Math.max(0, Number(el("newWeekGoalPeople").value || 0));
-  const shouldCopy = el("copyPrevMembers").checked;
+  $("weekForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const label = $("weekLabelInput").value.trim();
+    const target = Number($("weekTargetInput").value || 300000);
+    const copyRoster = $("copyRosterCheck").checked;
+    const weekRef = doc(collection(db, "weeks"));
+    await setDoc(weekRef, { label, target, createdAt: serverTimestamp() });
 
-  const btn = el("submitNewWeekBtn");
-  btn.disabled = true;
-  try {
-    const ref = doc(db, "weeks", cleanId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, { createdAt: Date.now(), goalPeople, goalNote: "" });
-    }
-
-    if (shouldCopy) {
+    if (copyRoster && state.roster.length) {
       const batch = writeBatch(db);
-      let count = 0;
-      if (roster.length > 0) {
-        roster.forEach((r, idx) => {
-          const newRef = doc(db, "weeks", cleanId, "members", `${r.id}_${idx}`);
-          batch.set(newRef, {
-            name: r.name,
-            phone: r.phone || "",
-            targetAmount: Number(r.targetAmount ?? DEFAULT_TARGET),
-            paidAmount: 0,
-            paid: false,
-            note: ""
-          });
-          count++;
-        });
-      } else if (currentWeekId && currentWeekId !== cleanId) {
-        const prevSnap = await getDocs(collection(db, "weeks", currentWeekId, "members"));
-        prevSnap.docs.forEach((d, idx) => {
-          const prev = d.data();
-          const newRef = doc(db, "weeks", cleanId, "members", `${d.id}_${idx}`);
-          batch.set(newRef, {
-            name: prev.name || "",
-            phone: prev.phone || "",
-            targetAmount: Number(prev.targetAmount ?? DEFAULT_TARGET),
-            paidAmount: 0,
-            paid: false,
-            note: ""
-          });
-          count++;
-        });
+      for (const r of state.roster) {
+        const mRef = doc(collection(db, "weeks", weekRef.id, "members"));
+        batch.set(mRef, { name: r.name, phone: r.phone || "", target, paid: 0, note: "" });
       }
-      if (count > 0) await batch.commit();
+      await batch.commit();
     }
+    state.currentWeekId = weekRef.id;
+    closeModal("weekModal");
+    $("weekForm").reset();
+    showToast("สร้างสัปดาห์ใหม่แล้ว");
+  });
 
-    closeModal("newWeekModal");
-    await loadWeeks(cleanId);
-    showToast(`เปิดรอบสัปดาห์ ${cleanId} แล้ว`);
-  } catch (err) {
-    showToast("สร้างสัปดาห์ไม่สำเร็จ: " + err.message, true);
-  } finally {
-    btn.disabled = false;
-  }
-});
+  $("deleteWeekBtn").addEventListener("click", () => {
+    const week = state.weeks.find((w) => w.id === state.currentWeekId);
+    if (!week) return;
+    askConfirm("ลบสัปดาห์", `ต้องการลบ "${week.label}" หรือไม่?`, async () => {
+      await deleteDoc(doc(db, "weeks", week.id));
+      showToast("ลบสัปดาห์แล้ว");
+    });
+  });
 
-// Login / Logout
-el("loginForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!auth) return showToast("ยังไม่ได้ใส่ firebaseConfig ใน app.js", true);
-  const btn = el("submitLoginBtn");
-  btn.disabled = true;
-  try {
-    await signInWithEmailAndPassword(auth, el("adminEmail").value.trim(), el("adminPassword").value);
-    adminMode = "edit";
-    closeModal("loginModal");
-    el("loginForm").reset();
-    applyAdminUI();
-    showToast("เข้าสู่ระบบ Admin สำเร็จ");
-  } catch (err) {
-    showToast("อีเมลหรือรหัสผ่านไม่ถูกต้อง", true);
-  } finally {
-    btn.disabled = false;
-  }
-});
+  $("confirmCancelBtn").addEventListener("click", () => closeModal("confirmModal"));
+  $("confirmOkBtn").addEventListener("click", async () => {
+    const cb = state.confirmCallback;
+    state.confirmCallback = null;
+    closeModal("confirmModal");
+    if (cb) await cb();
+  });
+}
 
-el("logoutBtn").addEventListener("click", async () => {
-  if (!auth) return;
-  await signOut(auth);
-  adminMode = "view";
-  applyAdminUI();
-  showToast("ออกจากระบบแล้ว");
-});
+startClock();
+setupMusicPlayer();
+startParticles();
+bindEvents();
+syncAdminUI();
+
+if (hasConfig) {
+  subscribeWeeks();
+  onAuthStateChanged(auth, (user) => {
+    state.isAdmin = Boolean(user);
+    if (state.isAdmin) subscribeRoster();
+    syncAdminUI();
+  });
+}
