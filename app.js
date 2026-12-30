@@ -9,13 +9,12 @@ import {
 
 // ใส่ Firebase Config ของโปรเจกต์ TUMMAIKUB
 const firebaseConfig = {
-  apiKey: "AIzaSyDvdbJpwjlkRh9TbhkeWH4JZtNtRY4ia-k",
-  authDomain: "tummaikub.firebaseapp.com",
-  projectId: "tummaikub",
-  storageBucket: "tummaikub.firebasestorage.app",
-  messagingSenderId: "805481557647",
-  appId: "1:805481557647:web:642266eda314d9b0568afa",
-  measurementId: "G-S8MDDJ3D3K"
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
 };
 
 const hasConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
@@ -56,17 +55,51 @@ function startClock() {
   setInterval(tick, 1000);
 }
 
-// ===== YouTube Music Toggle & Controls =====
+// ===== YouTube Searchable / Openable Music Player =====
+const PLAYLIST_ID = "ZOvxObCrhMQ";
+const PRESET_TRACKS = [
+  { title: "Season of You", start: 0 },
+  { title: "Where You Remain", start: 205 },
+  { title: "Where I Let You Go", start: 395 },
+  { title: "Close to Dawn", start: 581 },
+  { title: "Still Calling You", start: 780 },
+  { title: "Closer to Forever", start: 969 },
+  { title: "Veiled Heart", start: 1170 },
+  { title: "Timeless You", start: 1552 },
+  { title: "Still in Love", start: 1941 },
+  { title: "Like Starlight", start: 2357 },
+  { title: "Starlight", start: 2709 },
+  { title: "Endless Road", start: 3055 },
+  { title: "Unspoken Words", start: 3646 },
+  { title: "In Every Breath", start: 4056 }
+];
+
+function extractYouTubeId(input) {
+  const trimmed = String(input || "").trim();
+  if (!trimmed) return "";
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+  const match = trimmed.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+  return match ? match[1] : "";
+}
+
 function setupMusicPlayer() {
   const drawer = document.getElementById("musicDrawer");
   const toggleBtn = document.getElementById("toggleMusicBtn");
   const closeBtn = document.getElementById("musicCloseBtn");
   const playToggle = document.getElementById("musicPlayToggle");
   const muteToggle = document.getElementById("musicMuteToggle");
+  const searchForm = document.getElementById("musicSearchForm");
+  const searchInput = document.getElementById("musicSearchInput");
+  const openYtSearchBtn = document.getElementById("openYtSearchBtn");
+  const chipsWrap = document.getElementById("musicTrackChips");
   const iframe = document.getElementById("ytMusicFrame");
+  const emptyEl = document.getElementById("musicEmptyState");
+  const titleEl = document.getElementById("musicCurrentTitle");
+  const linkEl = document.getElementById("musicExternalLink");
 
   let isPlaying = false;
   let isMuted = false;
+  let activeTrackTitle = "";
 
   const postYT = (func, args = []) => {
     iframe?.contentWindow?.postMessage(
@@ -75,10 +108,63 @@ function setupMusicPlayer() {
     );
   };
 
+  const updatePlayBtn = () => {
+    if (!playToggle) return;
+    playToggle.innerHTML = isPlaying
+      ? '<i class="fa-solid fa-pause"></i><span>หยุด</span>'
+      : '<i class="fa-solid fa-play"></i><span>เล่น</span>';
+  };
+
   const setDrawerOpen = (open) => {
     drawer?.classList.toggle("hidden", !open);
     toggleBtn?.classList.toggle("active", open);
     toggleBtn?.setAttribute("aria-expanded", String(open));
+  };
+
+  const playVideo = ({ videoId = PLAYLIST_ID, start = 0, title = "serinwave Playlist", isList = true }) => {
+    const params = new URLSearchParams({
+      enablejsapi: "1",
+      autoplay: "1",
+      rel: "0"
+    });
+    if (isList) params.set("list", `RD${PLAYLIST_ID}`);
+    if (start > 0) params.set("start", String(start));
+
+    if (iframe) {
+      iframe.src = `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
+    }
+    emptyEl?.classList.add("hidden");
+    activeTrackTitle = title;
+    if (titleEl) titleEl.textContent = title;
+    if (linkEl) linkEl.href = `https://www.youtube.com/watch?v=${videoId}${start ? `&t=${start}s` : ""}`;
+    isPlaying = true;
+    updatePlayBtn();
+  };
+
+  const renderChips = (filterText = "") => {
+    const q = filterText.trim().toLowerCase();
+    const filtered = PRESET_TRACKS.filter((t) => t.title.toLowerCase().includes(q));
+    if (!chipsWrap) return;
+
+    if (!filtered.length) {
+      chipsWrap.innerHTML = '<span class="hint">ไม่พบในเพลย์ลิสต์ — กด "เปิดเพลง" เพื่อเปิดลิงก์/ID หรือกด "ค้นหาใน YT"</span>';
+      return;
+    }
+
+    chipsWrap.innerHTML = filtered.map((t) => `
+      <button type="button" class="track-chip ${activeTrackTitle === t.title ? "active" : ""}" data-start="${t.start}" data-title="${escapeHtml(t.title)}">
+        <i class="fa-solid fa-play"></i> ${escapeHtml(t.title)}
+      </button>
+    `).join("");
+
+    chipsWrap.querySelectorAll(".track-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const title = chip.dataset.title || "Track";
+        const start = Number(chip.dataset.start || 0);
+        playVideo({ videoId: PLAYLIST_ID, start, title, isList: true });
+        renderChips(searchInput?.value || "");
+      });
+    });
   };
 
   toggleBtn?.addEventListener("click", () => {
@@ -93,14 +179,11 @@ function setupMusicPlayer() {
     setDrawerOpen(false);
   });
 
-  const updatePlayBtn = () => {
-    if (!playToggle) return;
-    playToggle.innerHTML = isPlaying
-      ? '<i class="fa-solid fa-pause"></i><span>หยุด</span>'
-      : '<i class="fa-solid fa-play"></i><span>เล่น</span>';
-  };
-
   playToggle?.addEventListener("click", () => {
+    if (!iframe?.src) {
+      playVideo({ videoId: PLAYLIST_ID, start: 0, title: "serinwave — 감성 힙합 R&B POP Playlist", isList: true });
+      return;
+    }
     if (isPlaying) {
       postYT("pauseVideo");
       isPlaying = false;
@@ -118,9 +201,40 @@ function setupMusicPlayer() {
       ? '<i class="fa-solid fa-volume-xmark"></i>'
       : '<i class="fa-solid fa-volume-high"></i>';
   });
+
+  searchInput?.addEventListener("input", () => renderChips(searchInput.value));
+
+  searchForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const raw = searchInput?.value.trim() || "";
+    const customId = extractYouTubeId(raw);
+    if (customId) {
+      playVideo({ videoId: customId, start: 0, title: `YouTube: ${customId}`, isList: false });
+      return;
+    }
+    const matched = PRESET_TRACKS.find((t) => t.title.toLowerCase().includes(raw.toLowerCase()));
+    if (matched) {
+      playVideo({ videoId: PLAYLIST_ID, start: matched.start, title: matched.title, isList: true });
+      renderChips(raw);
+      return;
+    }
+    if (raw) {
+      window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(raw)}`, "_blank", "noopener,noreferrer");
+      showToast("เปิดหน้าค้นหาเพลงบน YouTube แล้ว");
+    } else {
+      playVideo({ videoId: PLAYLIST_ID, start: 0, title: "serinwave — 감성 힙합 R&B POP Playlist", isList: true });
+    }
+  });
+
+  openYtSearchBtn?.addEventListener("click", () => {
+    const q = searchInput?.value.trim() || "serinwave playlist";
+    window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, "_blank", "noopener,noreferrer");
+  });
+
+  renderChips();
 }
 
-// ===== Subtle Background Particles =====
+// ===== Glowing Sparkle & Floating Cute Particles =====
 function startParticles() {
   const canvas = document.getElementById("particleCanvas");
   if (!canvas) return;
@@ -128,12 +242,24 @@ function startParticles() {
   let w = (canvas.width = window.innerWidth);
   let h = (canvas.height = window.innerHeight);
 
-  const dots = Array.from({ length: 28 }, () => ({
+  const palette = [
+    "rgba(249, 168, 212, 0.9)",
+    "rgba(244, 114, 182, 0.85)",
+    "rgba(232, 121, 249, 0.78)",
+    "rgba(255, 245, 251, 0.95)"
+  ];
+
+  const count = Math.min(64, Math.max(28, Math.floor((w * h) / 22000)));
+  const particles = Array.from({ length: count }, (_, i) => ({
     x: Math.random() * w,
     y: Math.random() * h,
-    r: Math.random() * 2 + 0.6,
-    vy: Math.random() * 0.35 + 0.12,
-    a: Math.random() * 0.45 + 0.15
+    r: Math.random() * 2.6 + 1.1,
+    vx: (Math.random() - 0.5) * 0.35,
+    vy: -(Math.random() * 0.52 + 0.18),
+    sway: Math.random() * Math.PI * 2,
+    twinkle: Math.random() * Math.PI * 2,
+    kind: i % 5 === 0 ? "star" : i % 9 === 0 ? "ring" : "dot",
+    color: palette[Math.floor(Math.random() * palette.length)]
   }));
 
   window.addEventListener("resize", () => {
@@ -141,15 +267,50 @@ function startParticles() {
     h = canvas.height = window.innerHeight;
   });
 
+  const drawFourPointStar = (x, y, r) => {
+    ctx.beginPath();
+    ctx.moveTo(x, y - r * 2.4);
+    ctx.quadraticCurveTo(x, y, x + r * 2.4, y);
+    ctx.quadraticCurveTo(x, y, x, y + r * 2.4);
+    ctx.quadraticCurveTo(x, y, x - r * 2.4, y);
+    ctx.quadraticCurveTo(x, y, x, y - r * 2.4);
+    ctx.fill();
+  };
+
   const draw = () => {
     ctx.clearRect(0, 0, w, h);
-    for (const d of dots) {
-      d.y -= d.vy;
-      if (d.y < -10) { d.y = h + 10; d.x = Math.random() * w; }
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(249, 168, 212, ${d.a})`;
-      ctx.fill();
+    for (const p of particles) {
+      p.sway += 0.018;
+      p.twinkle += 0.045;
+      p.x += p.vx + Math.sin(p.sway) * 0.25;
+      p.y += p.vy;
+
+      if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
+      if (p.x < -20) p.x = w + 20;
+      if (p.x > w + 20) p.x = -20;
+
+      const alpha = 0.28 + 0.72 * Math.abs(Math.sin(p.twinkle));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = "rgba(244, 114, 182, 0.9)";
+      ctx.shadowBlur = p.kind === "star" ? 14 : 8;
+
+      if (p.kind === "star") {
+        ctx.fillStyle = p.color;
+        drawFourPointStar(p.x, p.y, p.r * 0.95);
+      } else if (p.kind === "ring") {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * 1.8, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
     requestAnimationFrame(draw);
   };
@@ -187,6 +348,52 @@ function showToast(msg, isError = false) {
 
 function openModal(id) { $(id)?.classList.remove("hidden"); }
 function closeModal(id) { $(id)?.classList.add("hidden"); }
+
+function getTodayISO() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === "year")?.value || "2026";
+  const m = parts.find((p) => p.type === "month")?.value || "01";
+  const d = parts.find((p) => p.type === "day")?.value || "01";
+  return `${y}-${m}-${d}`;
+}
+
+function formatThaiDateShort(isoDate) {
+  if (!isoDate) return "- / - / -";
+  const [y, m, d] = isoDate.split("-");
+  if (!y || !m || !d) return isoDate;
+  const months = [
+    "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+    "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+  ];
+  const monthLabel = months[Number(m) - 1] || m;
+  return `${Number(d)} ${monthLabel} ${Number(y) + 543}`;
+}
+
+function buildWeekLabel() {
+  const weekNum = Math.max(1, Number($("weekNumberInput")?.value || 1));
+  const dateISO = $("weekDateInput")?.value || getTodayISO();
+  return `สัปดาห์ที่ ${weekNum} (${formatThaiDateShort(dateISO)})`;
+}
+
+function updateWeekPreview() {
+  const el = $("weekLabelPreview");
+  if (el) el.textContent = buildWeekLabel();
+}
+
+function prepareAddWeekModal() {
+  const nextWeekNum = state.weeks.length + 1;
+  $("weekNumberInput").value = String(nextWeekNum);
+  $("weekDateInput").value = getTodayISO();
+  $("weekTargetInput").value = "300000";
+  $("copyRosterCheck").checked = true;
+  updateWeekPreview();
+  openModal("weekModal");
+}
 
 function askConfirm(title, desc, cb) {
   $("confirmTitle").textContent = title;
@@ -553,18 +760,29 @@ function bindEvents() {
     }
   });
 
-  $("addWeekBtn").addEventListener("click", () => openModal("weekModal"));
+  $("addWeekBtn").addEventListener("click", prepareAddWeekModal);
+  $("weekNumberInput").addEventListener("input", updateWeekPreview);
+  $("weekDateInput").addEventListener("change", updateWeekPreview);
+
   document.querySelectorAll(".preset-chip").forEach((chip) => {
     chip.addEventListener("click", () => { $("weekTargetInput").value = chip.dataset.target; });
   });
 
   $("weekForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const label = $("weekLabelInput").value.trim();
+    const weekNumber = Math.max(1, Number($("weekNumberInput").value || 1));
+    const weekDate = $("weekDateInput").value || getTodayISO();
+    const label = buildWeekLabel();
     const target = Number($("weekTargetInput").value || 300000);
     const copyRoster = $("copyRosterCheck").checked;
     const weekRef = doc(collection(db, "weeks"));
-    await setDoc(weekRef, { label, target, createdAt: serverTimestamp() });
+    await setDoc(weekRef, {
+      label,
+      weekNumber,
+      weekDate,
+      target,
+      createdAt: serverTimestamp()
+    });
 
     if (copyRoster && state.roster.length) {
       const batch = writeBatch(db);
@@ -576,8 +794,7 @@ function bindEvents() {
     }
     state.currentWeekId = weekRef.id;
     closeModal("weekModal");
-    $("weekForm").reset();
-    showToast("สร้างสัปดาห์ใหม่แล้ว");
+    showToast(`สร้าง ${label} แล้ว`);
   });
 
   $("deleteWeekBtn").addEventListener("click", () => {
