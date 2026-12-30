@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <canvas id="particleCanvas" class="particle-canvas"></canvas>
@@ -34,8 +34,8 @@
         </div>
 
         <button id="toggleMusicBtn" class="btn btn-ghost btn-sm" type="button" aria-expanded="false">
-          <i class="fa-solid fa-music"></i>
-          <span class="hide-xs">เพลง</span>
+          <i class="fa-brands fa-youtube"></i>
+          <span class="hide-xs">YouTube</span>
         </button>
 
         <div class="mode-switch" role="group" aria-label="โหมดการใช้งาน">
@@ -53,7 +53,7 @@
           <i class="fa-solid fa-users"></i>
           <span class="hide-xs">ทะเบียน Fam</span>
         </button>
-        <button id="logoutBtn" class="btn btn-ghost btn-sm hidden" type="button">
+        <button id="logoutBtn" class="btn btn-ghost btn-sm hidden" type="button" title="ออกจากระบบแอดมิน">
           <i class="fa-solid fa-right-from-bracket"></i>
         </button>
       </div>
@@ -61,18 +61,18 @@
   </header>
 
   <main class="container main-content">
-    <!-- แผงค้นหาและเปิดเพลง (เปิด/ปิดได้) -->
-    <section id="musicDrawer" class="card music-drawer glow-card hidden" aria-label="เครื่องเล่นเพลง">
+    <!-- แผง YouTube (เปิด/ปิดได้) -->
+    <section id="musicDrawer" class="card music-drawer glow-card hidden" aria-label="YouTube Player & Search">
       <div class="music-header">
         <div class="music-meta">
           <i class="fa-brands fa-youtube music-yt-icon"></i>
           <div>
-            <div id="musicCurrentTitle" class="music-title">ค้นหาชื่อเพลงแล้วกดเปิดได้เลย</div>
+            <div id="musicCurrentTitle" class="music-title">วางลิงก์ YouTube เพื่อดูในหน้านี้ หรือพิมพ์หัวข้อเพื่อค้นหา</div>
             <div class="music-sub">
-              <a id="musicExternalLink" href="https://www.youtube.com/results?search_query=serinwave" target="_blank" rel="noopener noreferrer">
+              <a id="musicExternalLink" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">
                 เปิดบน YouTube
               </a>
-              · พิมพ์ชื่อเพลงหรือศิลปิน ไม่ต้องก๊อปลิงก์เอง
+              · ดูคลิป/ไฮไลต์/วาไรตี้ได้ ไม่จำกัดเฉพาะเพลง
             </div>
           </div>
         </div>
@@ -84,20 +84,20 @@
           <button id="musicMuteToggle" class="btn btn-secondary btn-sm" type="button" title="ปิด/เปิดเสียง">
             <i class="fa-solid fa-volume-high"></i>
           </button>
-          <button id="musicCloseBtn" class="icon-btn" type="button" aria-label="ปิดเครื่องเล่นเพลง">&times;</button>
+          <button id="musicCloseBtn" class="icon-btn" type="button" aria-label="ปิด YouTube">&times;</button>
         </div>
       </div>
 
       <form id="musicSearchForm" class="music-search-row">
         <div class="search-wrap music-search-wrap">
-          <i class="fa-solid fa-magnifying-glass"></i>
-          <input id="musicSearchInput" type="search" placeholder="พิมพ์ชื่อเพลง / ศิลปิน เช่น IU, NewJeans, วงดนตรี..." autocomplete="off" />
+          <i class="fa-brands fa-youtube"></i>
+          <input id="musicSearchInput" type="search" placeholder="วางลิงก์ YouTube เพื่อเปิดเลย หรือพิมพ์ชื่อคลิป/เรื่องที่อยากดู..." autocomplete="off" />
         </div>
         <button type="submit" class="btn btn-primary btn-sm">
-          <i class="fa-solid fa-magnifying-glass"></i> ค้นหา
+          <i class="fa-solid fa-magnifying-glass"></i> ค้นหา / เปิด
         </button>
         <button id="openYtSearchBtn" type="button" class="btn btn-secondary btn-sm" title="เปิดผลค้นหาบน YouTube">
-          <i class="fa-brands fa-youtube"></i> เปิดใน YT
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> เปิดใน YT
         </button>
       </form>
 
@@ -106,20 +106,20 @@
           <iframe
             id="ytMusicFrame"
             src=""
-            title="YouTube Music Player"
+            title="YouTube Player"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowfullscreen
           ></iframe>
-          <audio id="previewAudio" preload="none"></audio>
           <div id="musicEmptyState" class="music-empty">
-            <i class="fa-solid fa-compact-disc"></i>
-            <span>พิมพ์ชื่อเพลงด้านบนแล้วกด "ค้นหา" เพื่อเลือกเปิดฟังได้ทันที</span>
+            <i class="fa-brands fa-youtube"></i>
+            <span>วางลิงก์ YouTube เพื่อเล่นในหน้านี้ หรือพิมพ์คำค้นหาแล้วกด "เปิดใน YT"</span>
           </div>
         </div>
 
         <div class="music-results-panel">
-          <div class="music-results-head">
-            <span id="musicResultsLabel" class="hint">ผลการค้นหา / เพลงแนะนำ</span>
+          <div class="music-results-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span id="musicResultsLabel" class="hint">คลิปที่เปิดล่าสุด</span>
+            <button id="clearHistoryBtn" type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.72rem;">ล้าง</button>
           </div>
           <div id="musicSearchResults" class="music-results-list"></div>
         </div>
@@ -233,9 +233,6 @@
         <input id="quickNoteInput" type="text" placeholder="หมายเหตุ (ถ้ามี)" />
         <button type="submit" class="btn btn-primary">
           <i class="fa-solid fa-plus"></i> บันทึก
-        </button>
-        <button id="openAddMemberBtn" type="button" class="btn btn-secondary">
-          <i class="fa-solid fa-user-plus"></i> เพิ่มคน
         </button>
       </form>
     </section>
@@ -424,6 +421,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>

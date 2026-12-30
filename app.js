@@ -30,6 +30,14 @@ if (hasConfig) {
   document.getElementById("configAlert")?.classList.remove("hidden");
 }
 
+function escapeHtml(s = "") {
+  return String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
 // ===== Clock (Asia/Bangkok) =====
 function startClock() {
   const clockEl = document.getElementById("liveClock");
@@ -56,9 +64,7 @@ function startClock() {
   setInterval(tick, 1000);
 }
 
-// ===== Music Search & Instant Open (iTunes Search + YouTube Embed) =====
-const DEFAULT_YT_ID = "ZOvxObCrhMQ";
-
+// ===== YouTube Hub & History =====
 function extractYouTubeId(input) {
   const trimmed = String(input || "").trim();
   if (!trimmed) return "";
@@ -76,19 +82,37 @@ function setupMusicPlayer() {
   const searchForm = document.getElementById("musicSearchForm");
   const searchInput = document.getElementById("musicSearchInput");
   const openYtSearchBtn = document.getElementById("openYtSearchBtn");
+  const clearHistoryBtn = document.getElementById("clearHistoryBtn");
   const resultsWrap = document.getElementById("musicSearchResults");
   const resultsLabel = document.getElementById("musicResultsLabel");
   const iframe = document.getElementById("ytMusicFrame");
-  const audio = document.getElementById("previewAudio");
   const emptyEl = document.getElementById("musicEmptyState");
   const titleEl = document.getElementById("musicCurrentTitle");
   const linkEl = document.getElementById("musicExternalLink");
 
-  let mode = "none"; // "none" | "yt" | "audio"
+  const HISTORY_KEY = "tummaikub_yt_history_v1";
+  let currentVideoId = "";
   let isPlaying = false;
   let isMuted = false;
-  let activeKey = "";
-  let searchTimer = null;
+
+  const loadHistory = () => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  let history = loadHistory();
+
+  const saveHistory = () => {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 15)));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const postYT = (func, args = []) => {
     iframe?.contentWindow?.postMessage(
@@ -110,17 +134,46 @@ function setupMusicPlayer() {
     toggleBtn?.setAttribute("aria-expanded", String(open));
   };
 
-  const stopAudioPreview = () => {
-    if (!audio) return;
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
+  const renderHistory = () => {
+    if (!resultsWrap) return;
+    if (resultsLabel) {
+      resultsLabel.textContent = history.length
+        ? `คลิปที่เปิดล่าสุด (${history.length})`
+        : "ยังไม่มีประวัติคลิป";
+    }
+    if (!history.length) {
+      resultsWrap.innerHTML = '<div class="hint" style="padding:12px;text-align:center;">วางลิงก์ YouTube เพื่อเก็บไว้กดดูซ้ำได้ง่ายๆ</div>';
+      return;
+    }
+
+    resultsWrap.innerHTML = history.map((item) => {
+      const safeId = /^[a-zA-Z0-9_-]{11}$/.test(item.videoId) ? item.videoId : "";
+      if (!safeId) return "";
+      return `
+        <button type="button" class="music-result-item ${currentVideoId === safeId ? "active" : ""}" data-vid="${escapeHtml(safeId)}">
+          <img class="music-thumb" src="https://i.ytimg.com/vi/${escapeHtml(safeId)}/mqdefault.jpg" alt="" loading="lazy" />
+          <div class="music-result-meta">
+            <div class="music-result-title">${escapeHtml(item.title || `YouTube: ${safeId}`)}</div>
+            <div class="music-result-artist">youtu.be/${escapeHtml(safeId)}</div>
+          </div>
+          <i class="fa-solid ${currentVideoId === safeId && isPlaying ? "fa-volume-high" : "fa-play"}" style="color:var(--accent);"></i>
+        </button>
+      `;
+    }).join("");
+
+    resultsWrap.querySelectorAll(".music-result-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const vid = btn.dataset.vid;
+        const found = history.find((x) => x.videoId === vid);
+        if (vid) openYouTubeVideo(vid, found?.title || `YouTube: ${vid}`, false);
+      });
+    });
   };
 
-  const openYouTubeTrack = ({ videoId, title, queryText = "", key = "" }) => {
-    stopAudioPreview();
-    mode = "yt";
-    activeKey = key || videoId;
+  const openYouTubeVideo = (videoId, labelText = "", pushHistory = true) => {
+    if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return;
+    currentVideoId = videoId;
+    const title = labelText || `YouTube: ${videoId}`;
     const params = new URLSearchParams({
       enablejsapi: "1",
       autoplay: "1",
@@ -132,109 +185,26 @@ function setupMusicPlayer() {
     }
     emptyEl?.classList.add("hidden");
     if (titleEl) titleEl.textContent = title;
-    if (linkEl) {
-      linkEl.href = queryText
-        ? `https://www.youtube.com/results?search_query=${encodeURIComponent(queryText)}`
-        : `https://www.youtube.com/watch?v=${videoId}`;
-    }
+    if (linkEl) linkEl.href = `https://www.youtube.com/watch?v=${videoId}`;
     isPlaying = true;
     updatePlayBtn();
+
+    if (pushHistory) {
+      history = [
+        { videoId, title, updatedAt: Date.now() },
+        ...history.filter((x) => x.videoId !== videoId)
+      ].slice(0, 15);
+      saveHistory();
+    }
+    renderHistory();
   };
 
-  const playTrackItem = (item) => {
-    const ytQuery = `${item.title} ${item.artist}`.trim();
-    if (item.previewUrl && audio) {
-      if (iframe) {
-        iframe.src = "";
-        iframe.classList.add("hidden");
-      }
-      mode = "audio";
-      activeKey = item.key;
-      emptyEl?.classList.add("hidden");
-      audio.src = item.previewUrl;
-      audio.muted = isMuted;
-      audio.play().catch(() => {});
-      if (titleEl) titleEl.textContent = `${item.title} — ${item.artist}`;
-      if (linkEl) linkEl.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(ytQuery)}`;
-      isPlaying = true;
-      updatePlayBtn();
-      renderResults(currentItems);
-      return;
-    }
-    openYouTubeTrack({
-      videoId: item.videoId || DEFAULT_YT_ID,
-      title: `${item.title} — ${item.artist}`,
-      queryText: ytQuery,
-      key: item.key
-    });
-    renderResults(currentItems);
-  };
-
-  let currentItems = [
-    {
-      key: "yt-default",
-      title: "serinwave — 감성 힙합 R&B POP Playlist",
-      artist: "เปิดบน YouTube Embed",
-      artwork: "",
-      previewUrl: "",
-      videoId: DEFAULT_YT_ID
-    }
-  ];
-
-  const renderResults = (items) => {
-    if (!resultsWrap) return;
-    if (!items.length) {
-      resultsWrap.innerHTML = '<div class="hint" style="padding:12px;text-align:center;">ไม่พบเพลงที่ค้นหา ลองกด "เปิดใน YT"</div>';
-      return;
-    }
-    resultsWrap.innerHTML = items.map((item) => `
-      <button type="button" class="music-result-item ${activeKey === item.key ? "active" : ""}" data-key="${escapeHtml(item.key)}">
-        ${item.artwork
-          ? `<img class="music-thumb" src="${escapeHtml(item.artwork)}" alt="" loading="lazy" />`
-          : `<div class="music-thumb" style="display:grid;place-items:center;color:#f9a8d4;"><i class="fa-brands fa-youtube"></i></div>`}
-        <div class="music-result-meta">
-          <div class="music-result-title">${escapeHtml(item.title)}</div>
-          <div class="music-result-artist">${escapeHtml(item.artist)}</div>
-        </div>
-        <i class="fa-solid ${activeKey === item.key && isPlaying ? "fa-volume-high" : "fa-play"}" style="color:var(--accent);"></i>
-      </button>
-    `).join("");
-
-    resultsWrap.querySelectorAll(".music-result-item").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const found = currentItems.find((x) => x.key === btn.dataset.key);
-        if (found) playTrackItem(found);
-      });
-    });
-  };
-
-  const searchTracks = async (term) => {
-    const q = term.trim();
-    if (!q) {
-      resultsLabel.textContent = "ผลการค้นหา / เพลงแนะนำ";
-      renderResults(currentItems);
-      return;
-    }
-    resultsLabel.textContent = `กำลังค้นหา "${q}"...`;
-    try {
-      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=12`;
-      const res = await fetch(url);
-      const data = await res.json();
-      const tracks = (data.results || []).map((t) => ({
-        key: `it-${t.trackId}`,
-        title: t.trackName || "Unknown Track",
-        artist: t.artistName || "Unknown Artist",
-        artwork: t.artworkUrl100 || "",
-        previewUrl: t.previewUrl || "",
-        videoId: DEFAULT_YT_ID
-      }));
-      currentItems = tracks;
-      resultsLabel.textContent = `พบ ${tracks.length} เพลงสำหรับ "${q}" (กดเพื่อฟังทันที)`;
-      renderResults(tracks);
-    } catch {
-      resultsLabel.textContent = "ค้นหาไม่สำเร็จ — กดปุ่ม เปิดใน YT ได้เลย";
-      renderResults([]);
-    }
+  const openYouTubeSearch = (queryText) => {
+    const q = (queryText || "").trim();
+    const url = q
+      ? `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`
+      : "https://www.youtube.com/";
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   toggleBtn?.addEventListener("click", () => {
@@ -243,62 +213,56 @@ function setupMusicPlayer() {
   });
 
   closeBtn?.addEventListener("click", () => {
-    if (mode === "yt") postYT("pauseVideo");
-    if (mode === "audio") audio?.pause();
+    postYT("pauseVideo");
     isPlaying = false;
     updatePlayBtn();
     setDrawerOpen(false);
   });
 
   playToggle?.addEventListener("click", () => {
-    if (mode === "none") {
-      if (currentItems[0]) playTrackItem(currentItems[0]);
+    if (!currentVideoId) {
+      if (history[0]) openYouTubeVideo(history[0].videoId, history[0].title, false);
+      else openYouTubeSearch(searchInput?.value || "");
       return;
     }
-    if (mode === "yt") {
-      if (isPlaying) { postYT("pauseVideo"); isPlaying = false; }
-      else { postYT("playVideo"); isPlaying = true; }
-    } else if (mode === "audio" && audio) {
-      if (audio.paused) { audio.play().catch(() => {}); isPlaying = true; }
-      else { audio.pause(); isPlaying = false; }
-    }
+    if (isPlaying) { postYT("pauseVideo"); isPlaying = false; }
+    else { postYT("playVideo"); isPlaying = true; }
     updatePlayBtn();
   });
 
   muteToggle?.addEventListener("click", () => {
     isMuted = !isMuted;
-    if (mode === "yt") postYT(isMuted ? "mute" : "unMute");
-    if (audio) audio.muted = isMuted;
+    postYT(isMuted ? "mute" : "unMute");
     muteToggle.innerHTML = isMuted
       ? '<i class="fa-solid fa-volume-xmark"></i>'
       : '<i class="fa-solid fa-volume-high"></i>';
   });
 
-  searchInput?.addEventListener("input", () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => searchTracks(searchInput.value), 320);
-  });
-
-  searchForm?.addEventListener("submit", async (e) => {
+  searchForm?.addEventListener("submit", (e) => {
     e.preventDefault();
     const raw = searchInput?.value.trim() || "";
     const ytId = extractYouTubeId(raw);
     if (ytId) {
-      openYouTubeTrack({ videoId: ytId, title: `YouTube: ${ytId}`, key: ytId });
+      openYouTubeVideo(ytId, `YouTube: ${ytId}`, true);
       return;
     }
-    await searchTracks(raw);
+    openYouTubeSearch(raw);
   });
 
   openYtSearchBtn?.addEventListener("click", () => {
-    const q = searchInput?.value.trim() || "serinwave playlist";
-    window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, "_blank", "noopener,noreferrer");
+    openYouTubeSearch(searchInput?.value || "");
   });
 
-  renderResults(currentItems);
+  clearHistoryBtn?.addEventListener("click", () => {
+    history = [];
+    saveHistory();
+    renderHistory();
+  });
+
+  renderHistory();
 }
 
-// ===== Glowing Sparkle & Floating Cute Particles =====
+// ===== Glowing Sparkle, Neon Rings & Click Burst Particles =====
 function startParticles() {
   const canvas = document.getElementById("particleCanvas");
   if (!canvas) return;
@@ -307,75 +271,130 @@ function startParticles() {
   let h = (canvas.height = window.innerHeight);
 
   const palette = [
-    "rgba(249, 168, 212, 0.9)",
-    "rgba(244, 114, 182, 0.85)",
-    "rgba(232, 121, 249, 0.78)",
-    "rgba(255, 245, 251, 0.95)"
+    "rgba(244, 114, 182, 0.96)",
+    "rgba(192, 132, 252, 0.95)",
+    "rgba(232, 121, 249, 0.92)",
+    "rgba(168, 85, 247, 0.90)",
+    "rgba(253, 244, 255, 0.98)"
   ];
 
-  const count = Math.min(64, Math.max(28, Math.floor((w * h) / 22000)));
+  const count = Math.min(150, Math.max(72, Math.floor((w * h) / 10500)));
   const particles = Array.from({ length: count }, (_, i) => ({
     x: Math.random() * w,
     y: Math.random() * h,
-    r: Math.random() * 2.6 + 1.1,
-    vx: (Math.random() - 0.5) * 0.35,
-    vy: -(Math.random() * 0.52 + 0.18),
+    r: Math.random() * 2.8 + 0.9,
+    vx: (Math.random() - 0.5) * 0.46,
+    vy: -(Math.random() * 0.78 + 0.22),
     sway: Math.random() * Math.PI * 2,
     twinkle: Math.random() * Math.PI * 2,
-    kind: i % 5 === 0 ? "star" : i % 9 === 0 ? "ring" : "dot",
+    twinkleSpeed: Math.random() * 0.065 + 0.03,
+    kind: i % 3 === 0 ? "star" : i % 7 === 0 ? "ring" : i % 11 === 0 ? "spark" : "dot",
     color: palette[Math.floor(Math.random() * palette.length)]
   }));
+
+  const bursts = [];
 
   window.addEventListener("resize", () => {
     w = canvas.width = window.innerWidth;
     h = canvas.height = window.innerHeight;
   });
 
+  window.addEventListener("pointerdown", (e) => {
+    const originX = e.clientX;
+    const originY = e.clientY;
+    for (let i = 0; i < 12; i++) {
+      const angle = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.25;
+      const speed = Math.random() * 2.8 + 1.2;
+      bursts.push({
+        x: originX,
+        y: originY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        decay: Math.random() * 0.03 + 0.025,
+        r: Math.random() * 2.4 + 1.2,
+        color: palette[Math.floor(Math.random() * palette.length)]
+      });
+    }
+  });
+
   const drawFourPointStar = (x, y, r) => {
     ctx.beginPath();
-    ctx.moveTo(x, y - r * 2.4);
-    ctx.quadraticCurveTo(x, y, x + r * 2.4, y);
-    ctx.quadraticCurveTo(x, y, x, y + r * 2.4);
-    ctx.quadraticCurveTo(x, y, x - r * 2.4, y);
-    ctx.quadraticCurveTo(x, y, x, y - r * 2.4);
+    ctx.moveTo(x, y - r * 2.6);
+    ctx.quadraticCurveTo(x, y, x + r * 2.6, y);
+    ctx.quadraticCurveTo(x, y, x, y + r * 2.6);
+    ctx.quadraticCurveTo(x, y, x - r * 2.6, y);
+    ctx.quadraticCurveTo(x, y, x, y - r * 2.6);
     ctx.fill();
   };
 
   const draw = () => {
     ctx.clearRect(0, 0, w, h);
+
     for (const p of particles) {
-      p.sway += 0.018;
-      p.twinkle += 0.045;
-      p.x += p.vx + Math.sin(p.sway) * 0.25;
+      p.sway += 0.022;
+      p.twinkle += p.twinkleSpeed;
+      p.x += p.vx + Math.sin(p.sway) * 0.34;
       p.y += p.vy;
 
-      if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
-      if (p.x < -20) p.x = w + 20;
-      if (p.x > w + 20) p.x = -20;
+      if (p.y < -24) { p.y = h + 24; p.x = Math.random() * w; }
+      if (p.x < -24) p.x = w + 24;
+      if (p.x > w + 24) p.x = -24;
 
-      const alpha = 0.28 + 0.72 * Math.abs(Math.sin(p.twinkle));
+      const wave = Math.sin(p.twinkle);
+      const alpha = 0.22 + 0.78 * Math.pow(Math.abs(wave), 0.7);
+      const flash = wave > 0.88 ? 1.5 : 1;
+
       ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.shadowColor = "rgba(244, 114, 182, 0.9)";
-      ctx.shadowBlur = p.kind === "star" ? 14 : 8;
+      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.shadowColor = "rgba(232, 121, 249, 0.95)";
+      ctx.shadowBlur = p.kind === "star" ? 18 * flash : 10;
 
       if (p.kind === "star") {
         ctx.fillStyle = p.color;
-        drawFourPointStar(p.x, p.y, p.r * 0.95);
+        drawFourPointStar(p.x, p.y, p.r * 0.95 * flash);
       } else if (p.kind === "ring") {
         ctx.strokeStyle = p.color;
-        ctx.lineWidth = 1.3;
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * 1.8, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.r * 2.1, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (p.kind === "spark") {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - p.r * 2.2);
+        ctx.lineTo(p.x, p.y + p.r * 2.2);
         ctx.stroke();
       } else {
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.r * (wave > 0.85 ? 1.25 : 1), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
+
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const b = bursts[i];
+      b.x += b.vx;
+      b.y += b.vy;
+      b.vx *= 0.95;
+      b.vy *= 0.95;
+      b.life -= b.decay;
+      if (b.life <= 0) {
+        bursts.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = b.life;
+      ctx.fillStyle = b.color;
+      ctx.shadowColor = "rgba(236, 72, 153, 0.95)";
+      ctx.shadowBlur = 12;
+      drawFourPointStar(b.x, b.y, b.r * b.life);
+      ctx.restore();
+    }
+
     requestAnimationFrame(draw);
   };
   draw();
@@ -383,6 +402,8 @@ function startParticles() {
 
 // ===== App State =====
 const state = {
+  isAuthenticated: false,
+  viewMode: "viewer",
   isAdmin: false,
   weeks: [],
   currentWeekId: "",
@@ -471,7 +492,7 @@ function syncAdminUI() {
   $("viewModeBtn").classList.toggle("active", !show);
   $("adminModeBtn").classList.toggle("active", show);
   $("rosterBtn").classList.toggle("hidden", !show);
-  $("logoutBtn").classList.toggle("hidden", !show);
+  $("logoutBtn").classList.toggle("hidden", !state.isAuthenticated);
   $("addWeekBtn").classList.toggle("hidden", !show);
   $("deleteWeekBtn").classList.toggle("hidden", !show);
   $("adminQuickPanel").classList.toggle("hidden", !show);
@@ -511,14 +532,6 @@ function renderQuickSelect() {
     .map((m) => `<option value="${m.id}">${escapeHtml(m.name)} (${fmt(m.paid)}/${fmt(m.target || 300000)})</option>`)
     .join("");
   if (state.members.some((m) => m.id === cur)) sel.value = cur;
-}
-
-function escapeHtml(s = "") {
-  return String(s)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }
 
 function renderMembers() {
@@ -678,16 +691,27 @@ function bindEvents() {
   });
 
   $("adminModeBtn").addEventListener("click", () => {
-    if (state.isAdmin) return;
     if (!hasConfig) return showToast("ยังไม่ได้ตั้งค่า Firebase Config", true);
+    if (state.isAuthenticated) {
+      state.viewMode = "admin";
+      state.isAdmin = true;
+      subscribeRoster();
+      syncAdminUI();
+      showToast("สลับเป็นโหมดแอดมินแล้ว");
+      return;
+    }
     openModal("loginModal");
   });
+
   $("viewModeBtn").addEventListener("click", () => {
-    if (!state.isAdmin) return;
-    askConfirm("ออกจากโหมดแอดมิน", "กลับสู่โหมดผู้ชมหรือไม่?", async () => {
-      await signOut(auth);
-    });
+    state.viewMode = "viewer";
+    state.isAdmin = false;
+    syncAdminUI();
+    if (state.isAuthenticated) {
+      showToast("สลับเป็นมุมมองผู้ชมแล้ว (ยังล็อกอินแอดมินอยู่)");
+    }
   });
+
   $("logoutBtn").addEventListener("click", async () => {
     await signOut(auth);
     showToast("ออกจากระบบแล้ว");
@@ -746,8 +770,6 @@ function bindEvents() {
     $("quickNoteInput").value = "";
     showToast(`บันทึกยอดให้ ${m.name} แล้ว`);
   });
-
-  $("openAddMemberBtn").addEventListener("click", () => openEditMember(""));
 
   $("fillTargetBtn").addEventListener("click", () => {
     $("memberPaidInput").value = $("memberTargetInput").value || 0;
@@ -888,8 +910,15 @@ syncAdminUI();
 if (hasConfig) {
   subscribeWeeks();
   onAuthStateChanged(auth, (user) => {
-    state.isAdmin = Boolean(user);
-    if (state.isAdmin) subscribeRoster();
+    state.isAuthenticated = Boolean(user);
+    if (state.isAuthenticated) {
+      state.viewMode = "admin";
+      state.isAdmin = true;
+      subscribeRoster();
+    } else {
+      state.viewMode = "viewer";
+      state.isAdmin = false;
+    }
     syncAdminUI();
   });
 }
