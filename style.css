@@ -45,6 +45,7 @@ body {
 
 .topbar, .main-content, .toast { position: relative; z-index: 1; }
 .modal { z-index: 60; }
+.modal-top { z-index: 80; }
 .toast { position: fixed; z-index: 100; }
 
 .hidden { display: none !important; }
@@ -353,7 +354,7 @@ tbody tr:hover { background: var(--surface-hover); }
 .m-admin-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 
 /* Modals */
-.modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; }
+.modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; }
 .modal-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.76); backdrop-filter: blur(6px); }
 .modal-content {
   position: relative; z-index: 1; width: 100%; max-width: 430px;
@@ -377,6 +378,16 @@ tbody tr:hover { background: var(--surface-hover); }
 .form-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form-group label { font-size: 0.84rem; color: var(--muted); }
+
+/* Confirm Pop-up */
+.confirm-box { max-width: 380px; text-align: center; }
+.confirm-icon {
+  width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 16px;
+  background: var(--red-soft); border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #f87171; display: grid; place-items: center; font-size: 1.35rem;
+}
+.confirm-box h2 { font-size: 1.12rem; color: #fff; margin-bottom: 6px; }
+.confirm-desc { font-size: 0.9rem; color: var(--muted); }
 
 /* Roster Modal */
 .roster-add-form {

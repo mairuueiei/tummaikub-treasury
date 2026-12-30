@@ -149,7 +149,7 @@
       </div>
     </section>
 
-    <!-- กล่องบันทึกส่งเงินด่วน (Dropdown เลือกคน -> กรอกแค่ยอดเงิน) -->
+    <!-- กล่องบันทึกส่งเงินด่วน -->
     <section id="adminQuickPayPanel" class="card admin-panel edit-only hidden">
       <div class="panel-header">
         <h3><i class="fa-solid fa-bolt"></i> บันทึกส่งเงินด่วน</h3>
@@ -198,7 +198,7 @@
     </section>
   </main>
 
-  <!-- Modal: จัดการรายชื่อคนใน Fam (เฉพาะชื่อ + เบอร์โทรในเกม) -->
+  <!-- Modal: จัดการรายชื่อคนใน Fam -->
   <div id="rosterModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rosterTitle">
     <div class="modal-backdrop" data-close-modal="rosterModal"></div>
     <div class="modal-content modal-glow modal-wide">
@@ -224,6 +224,22 @@
 
       <div class="roster-list" id="rosterList">
         <div class="empty-state">กำลังโหลดรายชื่อ...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: ยืนยันการลบ -->
+  <div id="confirmModal" class="modal modal-top hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-backdrop" data-close-modal="confirmModal"></div>
+    <div class="modal-content modal-glow confirm-box">
+      <div class="confirm-icon"><i class="fa-solid fa-trash-can"></i></div>
+      <h2 id="confirmTitle">ยืนยันการลบรายชื่อ</h2>
+      <p id="confirmMessage" class="confirm-desc">ต้องการลบรายชื่อนี้ออกใช่ไหม?</p>
+      <div class="modal-footer-actions" style="margin-top: 18px;">
+        <button type="button" id="cancelConfirmBtn" class="btn btn-secondary" style="flex:1;">ยกเลิก</button>
+        <button type="button" id="acceptConfirmBtn" class="btn btn-danger" style="flex:1;">
+          <i class="fa-solid fa-trash"></i> ยืนยันลบ
+        </button>
       </div>
     </div>
   </div>

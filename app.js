@@ -107,17 +107,46 @@ function showToast(msg, isError = false) {
 })();
 
 // ======================================================
-// Modal Helpers
+// Modal & Confirm Pop-up Helpers
 // ======================================================
 const openModal = (id) => el(id).classList.remove("hidden");
 const closeModal = (id) => el(id).classList.add("hidden");
 
+let pendingConfirmAction = null;
+
+function openConfirmPopup({ title, message, onConfirm }) {
+  el("confirmTitle").textContent = title || "ยืนยันการลบ";
+  el("confirmMessage").textContent = message || "ต้องการดำเนินการต่อใช่ไหม?";
+  pendingConfirmAction = onConfirm;
+  openModal("confirmModal");
+}
+
+function closeConfirmPopup() {
+  pendingConfirmAction = null;
+  closeModal("confirmModal");
+}
+
+el("cancelConfirmBtn").addEventListener("click", closeConfirmPopup);
+el("acceptConfirmBtn").addEventListener("click", async () => {
+  const fn = pendingConfirmAction;
+  closeConfirmPopup();
+  if (typeof fn === "function") await fn();
+});
+
 el("loginBtn").addEventListener("click", () => openModal("loginModal"));
 document.querySelectorAll("[data-close-modal]").forEach((node) => {
-  node.addEventListener("click", () => closeModal(node.dataset.closeModal));
+  node.addEventListener("click", () => {
+    const id = node.dataset.closeModal;
+    if (id === "confirmModal") closeConfirmPopup();
+    else closeModal(id);
+  });
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (!el("confirmModal").classList.contains("hidden")) {
+      closeConfirmPopup();
+      return;
+    }
     ["loginModal", "editMemberModal", "goalModal", "newWeekModal", "rosterModal"].forEach(closeModal);
   }
 });
@@ -298,14 +327,19 @@ el("rosterAddForm").addEventListener("submit", async (e) => {
   }
 });
 
-async function deleteRosterMember(r) {
-  if (!confirm(`ลบ "${r.name}" ออกจากทะเบียน Fam ใช่ไหม?`)) return;
-  try {
-    await deleteDoc(doc(db, "roster", r.id));
-    showToast(`ลบ ${r.name} ออกจากทะเบียนแล้ว`);
-  } catch (err) {
-    showToast("ลบไม่สำเร็จ: " + err.message, true);
-  }
+function deleteRosterMember(r) {
+  openConfirmPopup({
+    title: "ลบออกจากทะเบียน Fam",
+    message: `ต้องการลบ "${r.name}" ออกจากทะเบียน Fam ใช่ไหม?`,
+    onConfirm: async () => {
+      try {
+        await deleteDoc(doc(db, "roster", r.id));
+        showToast(`ลบ ${r.name} ออกจากทะเบียนแล้ว`);
+      } catch (err) {
+        showToast("ลบไม่สำเร็จ: " + err.message, true);
+      }
+    }
+  });
 }
 
 el("syncRosterBtn").addEventListener("click", async () => {
@@ -348,18 +382,48 @@ el("syncRosterBtn").addEventListener("click", async () => {
 });
 
 // ======================================================
-// Dropdown บันทึกส่งเงินด่วน
+// Dropdown บันทึกส่งเงินด่วน (รวมทะเบียน Fam + ข้อมูลสัปดาห์)
 // ======================================================
 function renderQuickPayDropdown() {
   const sel = el("quickMemberSelect");
   const prevVal = sel.value;
   sel.innerHTML = '<option value="">-- เลือกชื่อคนใน Fam --</option>';
 
-  const source = members.length > 0
-    ? members
-    : roster.map((r) => ({ id: r.id, name: r.name, phone: r.phone, targetAmount: r.targetAmount, paid: false }));
+  const mergedMap = new Map();
 
-  source.forEach((m) => {
+  roster.forEach((r) => {
+    const key = (r.name || "").trim().toLowerCase();
+    if (!key) return;
+    mergedMap.set(key, {
+      name: r.name,
+      phone: r.phone || "",
+      targetAmount: Number(r.targetAmount ?? DEFAULT_TARGET),
+      paidAmount: 0,
+      paid: false,
+      note: ""
+    });
+  });
+
+  members.forEach((m) => {
+    const key = (m.name || "").trim().toLowerCase();
+    if (!key) return;
+    const base = mergedMap.get(key) || {};
+    mergedMap.set(key, {
+      ...base,
+      name: m.name,
+      phone: m.phone || base.phone || "",
+      targetAmount: Number(m.targetAmount ?? base.targetAmount ?? DEFAULT_TARGET),
+      paidAmount: Number(m.paidAmount || 0),
+      paid: !!m.paid,
+      note: m.note || ""
+    });
+  });
+
+  const mergedList = [...mergedMap.values()].sort((a, b) =>
+    (a.name || "").localeCompare(b.name || "", "th")
+  );
+
+  mergedList.forEach((m) => {
     const opt = document.createElement("option");
     opt.value = m.name;
     opt.dataset.target = Number(m.targetAmount ?? DEFAULT_TARGET);
@@ -443,6 +507,7 @@ async function loadWeeks(selectId = null) {
       sel.appendChild(opt);
       currentWeekId = "";
       members = [];
+      renderQuickPayDropdown();
       renderAll();
       return;
     }
@@ -745,17 +810,22 @@ el("editMemberForm").addEventListener("submit", async (e) => {
   }
 });
 
-el("deleteFromModalBtn").addEventListener("click", async () => {
+el("deleteFromModalBtn").addEventListener("click", () => {
   const id = el("editMemberId").value;
   const name = el("editMemberName").value;
-  if (!confirm(`ลบรายชื่อ "${name}" ออกจากสัปดาห์นี้ใช่ไหม?`)) return;
-  try {
-    await deleteDoc(doc(db, "weeks", currentWeekId, "members", id));
-    closeModal("editMemberModal");
-    showToast(`ลบ ${name} แล้ว`);
-  } catch (err) {
-    showToast("ลบไม่สำเร็จ: " + err.message, true);
-  }
+  openConfirmPopup({
+    title: "ลบรายชื่อในสัปดาห์นี้",
+    message: `ต้องการลบ "${name}" ออกจากสัปดาห์นี้ใช่ไหม?`,
+    onConfirm: async () => {
+      try {
+        await deleteDoc(doc(db, "weeks", currentWeekId, "members", id));
+        closeModal("editMemberModal");
+        showToast(`ลบ ${name} แล้ว`);
+      } catch (err) {
+        showToast("ลบไม่สำเร็จ: " + err.message, true);
+      }
+    }
+  });
 });
 
 el("editGoalBtn").addEventListener("click", () => {
