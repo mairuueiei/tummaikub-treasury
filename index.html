@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>TUMMAIKUB — Family Treasury</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-logo">
+          <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <div>
+          <h1>TUMMAIKUB</h1>
+          <p class="subtitle">FiveM Family Weekly Treasury</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <span id="adminBadge" class="admin-pill hidden">
+          <i class="fa-solid fa-user-shield"></i> Admin
+        </span>
+        <button type="button" id="loginBtn" class="btn btn-primary">
+          <i class="fa-solid fa-right-to-bracket"></i>
+          <span>Admin Login</span>
+        </button>
+        <button type="button" id="logoutBtn" class="btn btn-danger hidden">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>Logout</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- แถบแจ้งเตือนกรณีเชื่อม Firebase ยังไม่สมบูรณ์ -->
+    <div id="configAlert" class="alert alert-warning hidden">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <span id="configAlertText">กรุณาตรวจสอบการตั้งค่า Firebase</span>
+    </div>
+
+    <!-- สรุปภาพรวม & Progress Bar -->
+    <section class="hero-card">
+      <div class="hero-top">
+        <div>
+          <p class="hero-label">ยอดรวมที่เก็บได้ในสัปดาห์นี้</p>
+          <div class="hero-money">
+            <span id="statCollected">0</span>
+            <span class="hero-target">/ <span id="statTarget">0</span></span>
+          </div>
+        </div>
+        <div class="hero-percent-wrap">
+          <span id="statPercent" class="hero-percent">0%</span>
+          <span class="hero-sub">ความคืบหน้า</span>
+        </div>
+      </div>
+      <div class="progress-track">
+        <div id="progressBar" class="progress-fill" style="width: 0%"></div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-pill">
+          <div class="stat-icon-box blue"><i class="fa-solid fa-users"></i></div>
+          <div>
+            <div class="stat-label">สมาชิกทั้งหมด</div>
+            <div class="stat-value" id="statTotal">0</div>
+          </div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-icon-box green"><i class="fa-solid fa-check"></i></div>
+          <div>
+            <div class="stat-label">ส่งครบแล้ว</div>
+            <div class="stat-value text-green" id="statPaid">0</div>
+          </div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-icon-box red"><i class="fa-solid fa-xmark"></i></div>
+          <div>
+            <div class="stat-label">ยังไม่ส่ง</div>
+            <div class="stat-value text-red" id="statUnpaid">0</div>
+          </div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-icon-box sky"><i class="fa-solid fa-clock-rotate-left"></i></div>
+          <div>
+            <div class="stat-label">ยอดยังขาด</div>
+            <div class="stat-value text-sky" id="statRemain">0</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- แถบควบคุม: สัปดาห์ / ค้นหา / กรอง -->
+    <section class="toolbar">
+      <div class="week-group">
+        <div class="select-wrap">
+          <i class="fa-regular fa-calendar-days"></i>
+          <select id="weekSelect" aria-label="เลือกสัปดาห์">
+            <option value="">กำลังโหลด...</option>
+          </select>
+        </div>
+        <button type="button" id="newWeekBtn" class="btn btn-secondary hidden">
+          <i class="fa-solid fa-calendar-plus"></i> สร้างสัปดาห์ใหม่
+        </button>
+        <button type="button" id="copyUnpaidBtn" class="btn btn-ghost">
+          <i class="fa-regular fa-copy"></i> คัดลอกคนยังไม่ส่ง
+        </button>
+      </div>
+
+      <div class="filter-group">
+        <div class="search-wrap">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="search" id="searchInput" placeholder="ค้นหาชื่อในเกม (IC Name)..." />
+        </div>
+        <div class="segment-control" role="tablist">
+          <button type="button" class="seg-btn active" data-filter="all">ทั้งหมด</button>
+          <button type="button" class="seg-btn" data-filter="paid">ส่งแล้ว</button>
+          <button type="button" class="seg-btn" data-filter="unpaid">ยังไม่ส่ง</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- แถบเพิ่มสมาชิก (เฉพาะ Admin) -->
+    <section id="adminAddPanel" class="card admin-panel hidden">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-user-plus"></i> เพิ่มสมาชิกในรอบนี้</h3>
+        <span class="hint">ยอดมาตรฐาน: 300,000</span>
+      </div>
+      <form id="addMemberForm" class="add-form">
+        <input type="text" id="newName" placeholder="ชื่อในเกม (IC Name)" required maxlength="50" />
+        <input type="number" id="newTarget" value="300000" min="0" step="1000" placeholder="ยอดเป้า" required />
+        <input type="text" id="newNote" placeholder="หมายเหตุ (เช่น ลาพัก / ผ่อนจ่าย)" maxlength="100" />
+        <button type="submit" id="addMemberBtn" class="btn btn-primary">
+          <i class="fa-solid fa-plus"></i> เพิ่มรายชื่อ
+        </button>
+      </form>
+    </section>
+
+    <!-- รายชื่อสมาชิก (Desktop = Table / Mobile = Card) -->
+    <section class="member-section">
+      <!-- Desktop & Tablet Table -->
+      <div class="card table-card desktop-only">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 72px; text-align:center;">สถานะ</th>
+              <th>ชื่อในเกม (IC Name)</th>
+              <th>ยอดเป้า</th>
+              <th>ส่งแล้ว</th>
+              <th>ค้างจ่าย</th>
+              <th>หมายเหตุ</th>
+              <th id="actionColHead" class="hidden" style="width: 240px;">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <tr><td colspan="7" class="empty-state">กำลังโหลดข้อมูล...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Mobile Card List -->
+      <div id="mobileList" class="mobile-list mobile-only">
+        <div class="card empty-state">กำลังโหลดข้อมูล...</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Admin Login -->
+  <div id="loginModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="modal-backdrop" data-close-modal="true"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="loginTitle"><i class="fa-solid fa-lock"></i> Admin Login</h2>
+        <button type="button" id="closeModalBtn" class="icon-btn" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="adminEmail">Email</label>
+          <input type="email" id="adminEmail" required autocomplete="username" placeholder="admin@tummaikub.com" />
+        </div>
+        <div class="form-group">
+          <label for="adminPassword">Password</label>
+          <div class="pass-wrap">
+            <input type="password" id="adminPassword" required autocomplete="current-password" placeholder="••••••••" />
+            <button type="button" id="togglePassBtn" class="icon-btn pass-toggle" aria-label="แสดงรหัสผ่าน">
+              <i class="fa-regular fa-eye"></i>
+            </button>
+          </div>
+        </div>
+        <button type="submit" id="submitLoginBtn" class="btn btn-primary full-width">
+          <i class="fa-solid fa-right-to-bracket"></i> เข้าสู่ระบบ
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
