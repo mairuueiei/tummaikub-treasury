@@ -3,7 +3,7 @@ import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDocs, getDoc, setDoc, deleteDoc, onSnapshot
+  getFirestore, collection, doc, getDocs, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ======================================================
@@ -22,7 +22,24 @@ const firebaseConfig = {
 const DEFAULT_TARGET = 300000;
 
 const el = (id) => document.getElementById(id);
-const fmtMoney = (n) => Number(n || 0).toLocaleString("en-US");
+
+// ฟอร์แมตตัวเลข: < 1,000,000 ใช้ลูกน้ำ, >= 1,000,000 แปลงเป็น m (เช่น 1m, 1.5m, 1,000m)
+function fmtMoney(n) {
+  const num = Number(n || 0);
+  if (Math.abs(num) >= 1_000_000) {
+    const mVal = num / 1_000_000;
+    const rounded = Math.round(mVal * 10) / 10;
+    const str = Number.isInteger(rounded)
+      ? rounded.toLocaleString("en-US")
+      : rounded.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return `${str}m`;
+  }
+  return num.toLocaleString("en-US");
+}
+
+function fullMoneyTitle(n) {
+  return Number(n || 0).toLocaleString("en-US");
+}
 
 let toastTimer;
 function showToast(msg, isError = false) {
@@ -34,7 +51,66 @@ function showToast(msg, isError = false) {
 }
 
 // ======================================================
-// Modal Helper (เปิด/ปิด ได้ทุก Modal)
+// Particle Background Animation
+// ======================================================
+(function initParticles() {
+  const canvas = el("particleCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (prefersReduced) return;
+
+  let w = (canvas.width = window.innerWidth);
+  let h = (canvas.height = window.innerHeight);
+
+  const colors = [
+    "rgba(56, 189, 248, 0.55)",
+    "rgba(96, 165, 250, 0.5)",
+    "rgba(34, 197, 94, 0.42)",
+    "rgba(255, 255, 255, 0.35)"
+  ];
+
+  const count = Math.min(55, Math.max(20, Math.floor((w * h) / 28000)));
+  const dots = Array.from({ length: count }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    r: 1 + Math.random() * 2.2,
+    vx: (Math.random() - 0.5) * 0.35,
+    vy: -0.18 - Math.random() * 0.45,
+    phase: Math.random() * Math.PI * 2,
+    color: colors[Math.floor(Math.random() * colors.length)]
+  }));
+
+  window.addEventListener("resize", () => {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  });
+
+  function tick() {
+    ctx.clearRect(0, 0, w, h);
+    for (const d of dots) {
+      d.x += d.vx;
+      d.y += d.vy;
+      d.phase += 0.03;
+      if (d.y < -10) { d.y = h + 10; d.x = Math.random() * w; }
+      if (d.x < -10) d.x = w + 10;
+      if (d.x > w + 10) d.x = -10;
+
+      const alpha = 0.45 + 0.55 * Math.sin(d.phase);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+
+// ======================================================
+// Modal Helpers
 // ======================================================
 const openModal = (id) => el(id).classList.remove("hidden");
 const closeModal = (id) => el(id).classList.add("hidden");
@@ -45,7 +121,7 @@ document.querySelectorAll("[data-close-modal]").forEach((node) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    ["loginModal", "editMemberModal", "goalModal"].forEach(closeModal);
+    ["loginModal", "editMemberModal", "goalModal", "newWeekModal"].forEach(closeModal);
   }
 });
 
@@ -64,7 +140,8 @@ el("togglePassBtn").addEventListener("click", () => {
 let auth = null;
 let db = null;
 let currentUser = null;
-let adminMode = "view"; // 'view' = ดู Dashboard สวยๆ, 'edit' = แก้ไขข้อมูล
+let adminMode = "view";
+let weekIds = [];
 let currentWeekId = "";
 let currentWeekMeta = { goalPeople: 0, goalNote: "" };
 let currentFilter = "all";
@@ -72,7 +149,6 @@ let members = [];
 let unsubMembers = null;
 let unsubWeekMeta = null;
 
-// เช็กว่ากำลังอยู่ในโหมดแก้ไขหรือไม่
 const isEditMode = () => !!currentUser && adminMode === "edit";
 
 function applyAdminUI() {
@@ -93,16 +169,9 @@ function applyAdminUI() {
   renderAll();
 }
 
-el("modeViewBtn").addEventListener("click", () => {
-  adminMode = "view";
-  applyAdminUI();
-});
-el("modeEditBtn").addEventListener("click", () => {
-  adminMode = "edit";
-  applyAdminUI();
-});
+el("modeViewBtn").addEventListener("click", () => { adminMode = "view"; applyAdminUI(); });
+el("modeEditBtn").addEventListener("click", () => { adminMode = "edit"; applyAdminUI(); });
 
-// Filter & Search
 document.querySelectorAll(".seg-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
@@ -113,7 +182,6 @@ document.querySelectorAll(".seg-btn").forEach((btn) => {
 });
 el("searchInput").addEventListener("input", renderAll);
 
-// คัดลอกรายชื่อคนยังไม่ส่ง
 el("copyUnpaidBtn").addEventListener("click", async () => {
   const unpaid = members.filter((m) => !m.paid);
   if (unpaid.length === 0) return showToast("ส่งครบทุกคนแล้ว ไม่มีรายการค้าง");
@@ -163,7 +231,7 @@ async function loadWeeks(selectId = null) {
   if (!db) return;
   try {
     const snap = await getDocs(collection(db, "weeks"));
-    const weekIds = snap.docs.map((d) => d.id).sort().reverse();
+    weekIds = snap.docs.map((d) => d.id).sort().reverse();
     const sel = el("weekSelect");
     sel.innerHTML = "";
 
@@ -198,7 +266,6 @@ function subscribeWeek(weekId) {
   if (unsubWeekMeta) unsubWeekMeta();
   if (!db || !weekId) return;
 
-  // ฟังค่าเป้าหมายประจำสัปดาห์
   unsubWeekMeta = onSnapshot(doc(db, "weeks", weekId), (snap) => {
     const data = snap.exists() ? snap.data() : {};
     currentWeekMeta = {
@@ -208,7 +275,6 @@ function subscribeWeek(weekId) {
     renderAll();
   });
 
-  // ฟังรายชื่อสมาชิก
   unsubMembers = onSnapshot(collection(db, "weeks", weekId, "members"), (snap) => {
     members = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     members.sort((a, b) => (a.name || "").localeCompare(b.name || "", "th"));
@@ -232,7 +298,6 @@ function renderAll() {
   const unpaidCount = total - paidCount;
   const collected = members.reduce((s, m) => s + Number(m.paidAmount || 0), 0);
 
-  // เป้าจำนวนคน: ถ้า Admin ตั้งไว้ > 0 ใช้ค่านั้น, ถ้าไม่ตั้งใช้จำนวนสมาชิกทั้งหมด
   const goalPeople = currentWeekMeta.goalPeople > 0 ? currentWeekMeta.goalPeople : total;
   const pct = goalPeople > 0 ? Math.min(100, Math.round((paidCount / goalPeople) * 100)) : 0;
 
@@ -258,6 +323,7 @@ function renderAll() {
   el("statPaid").textContent = paidCount;
   el("statUnpaid").textContent = unpaidCount;
   el("statCollected").textContent = fmtMoney(collected);
+  el("statCollected").title = fullMoneyTitle(collected);
 
   const q = el("searchInput").value.trim().toLowerCase();
   const filtered = members.filter((m) => {
@@ -312,12 +378,15 @@ function renderTable(list) {
 
     const tdT = document.createElement("td");
     tdT.textContent = fmtMoney(target);
+    tdT.title = fullMoneyTitle(target);
 
     const tdP = document.createElement("td");
     tdP.textContent = fmtMoney(paidAmt);
+    tdP.title = fullMoneyTitle(paidAmt);
 
     const tdR = document.createElement("td");
     tdR.textContent = fmtMoney(remain);
+    tdR.title = fullMoneyTitle(remain);
     tdR.className = remain > 0 ? "text-red" : "text-green";
     tdR.style.fontWeight = "600";
 
@@ -390,9 +459,9 @@ function renderMobileCards(list) {
     const grid = document.createElement("div");
     grid.className = "m-money-grid";
     grid.innerHTML = `
-      <div><div class="m-label">ยอดเป้า</div><div class="m-val">${fmtMoney(target)}</div></div>
-      <div><div class="m-label">ส่งแล้ว</div><div class="m-val">${fmtMoney(paidAmt)}</div></div>
-      <div><div class="m-label">ค้างจ่าย</div><div class="m-val ${remain > 0 ? "text-red" : "text-green"}">${fmtMoney(remain)}</div></div>
+      <div><div class="m-label">ยอดเป้า</div><div class="m-val" title="${fullMoneyTitle(target)}">${fmtMoney(target)}</div></div>
+      <div><div class="m-label">ส่งแล้ว</div><div class="m-val" title="${fullMoneyTitle(paidAmt)}">${fmtMoney(paidAmt)}</div></div>
+      <div><div class="m-label">ค้างจ่าย</div><div class="m-val ${remain > 0 ? "text-red" : "text-green"}" title="${fullMoneyTitle(remain)}">${fmtMoney(remain)}</div></div>
     `;
     card.appendChild(grid);
 
@@ -447,7 +516,6 @@ async function quickToggle(member, btn) {
   }
 }
 
-// เปิด Modal แก้ไขรายบุคคล
 function openEditMember(m) {
   el("editMemberId").value = m.id;
   el("editMemberName").value = m.name || "";
@@ -457,12 +525,8 @@ function openEditMember(m) {
   openModal("editMemberModal");
 }
 
-el("fillFullBtn").addEventListener("click", () => {
-  el("editMemberPaid").value = el("editMemberTarget").value;
-});
-el("fillZeroBtn").addEventListener("click", () => {
-  el("editMemberPaid").value = 0;
-});
+el("fillFullBtn").addEventListener("click", () => { el("editMemberPaid").value = el("editMemberTarget").value; });
+el("fillZeroBtn").addEventListener("click", () => { el("editMemberPaid").value = 0; });
 
 el("editMemberForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -501,7 +565,6 @@ el("deleteFromModalBtn").addEventListener("click", async () => {
   }
 });
 
-// ตั้งเป้าหมายประจำสัปดาห์
 el("editGoalBtn").addEventListener("click", () => {
   if (!currentWeekId) return showToast("กรุณาสร้างสัปดาห์ก่อน", true);
   el("goalPeopleInput").value = currentWeekMeta.goalPeople || 0;
@@ -527,20 +590,67 @@ el("goalForm").addEventListener("submit", async (e) => {
   }
 });
 
-// สร้างสัปดาห์ใหม่
-el("newWeekBtn").addEventListener("click", async () => {
+// Pop-up สร้างสัปดาห์ใหม่
+el("newWeekBtn").addEventListener("click", () => {
   if (!db) return showToast("ยังไม่ได้เชื่อมต่อ Firebase", true);
-  const name = prompt("ตั้งชื่อรอบสัปดาห์ (เช่น สัปดาห์-1 หรือ 2026-W53):", `สัปดาห์-${new Date().toISOString().slice(0, 10)}`);
-  if (!name) return;
-  const cleanId = name.trim().replace(/[\/\\]/g, "-");
+  const today = new Date().toISOString().slice(0, 10);
+  el("newWeekName").value = `สัปดาห์-${today}`;
+  el("newWeekGoalPeople").value = currentWeekMeta.goalPeople || 0;
+  el("copyPrevMembers").checked = members.length > 0;
+  openModal("newWeekModal");
+});
+
+document.querySelectorAll(".preset-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const base = new Date();
+    if (chip.dataset.preset === "next") base.setDate(base.getDate() + 7);
+    el("newWeekName").value = `สัปดาห์-${base.toISOString().slice(0, 10)}`;
+  });
+});
+
+el("newWeekForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const raw = el("newWeekName").value.trim();
+  if (!raw) return;
+  const cleanId = raw.replace(/[\/\\]/g, "-");
+  const goalPeople = Math.max(0, Number(el("newWeekGoalPeople").value || 0));
+  const shouldCopy = el("copyPrevMembers").checked;
+
+  const btn = el("submitNewWeekBtn");
+  btn.disabled = true;
   try {
     const ref = doc(db, "weeks", cleanId);
     const snap = await getDoc(ref);
-    if (!snap.exists()) await setDoc(ref, { createdAt: Date.now(), goalPeople: 0, goalNote: "" });
+    if (!snap.exists()) {
+      await setDoc(ref, { createdAt: Date.now(), goalPeople, goalNote: "" });
+    }
+
+    if (shouldCopy && currentWeekId && currentWeekId !== cleanId) {
+      const prevSnap = await getDocs(collection(db, "weeks", currentWeekId, "members"));
+      if (!prevSnap.empty) {
+        const batch = writeBatch(db);
+        prevSnap.docs.forEach((d, idx) => {
+          const prev = d.data();
+          const newDocRef = doc(db, "weeks", cleanId, "members", `${d.id}_${idx}`);
+          batch.set(newDocRef, {
+            name: prev.name || "",
+            targetAmount: Number(prev.targetAmount ?? DEFAULT_TARGET),
+            paidAmount: 0,
+            paid: false,
+            note: ""
+          });
+        });
+        await batch.commit();
+      }
+    }
+
+    closeModal("newWeekModal");
     await loadWeeks(cleanId);
     showToast(`เปิดรอบสัปดาห์ ${cleanId} แล้ว`);
   } catch (err) {
     showToast("สร้างสัปดาห์ไม่สำเร็จ: " + err.message, true);
+  } finally {
+    btn.disabled = false;
   }
 });
 
@@ -575,7 +685,7 @@ el("loginForm").addEventListener("submit", async (e) => {
   btn.disabled = true;
   try {
     await signInWithEmailAndPassword(auth, el("adminEmail").value.trim(), el("adminPassword").value);
-    adminMode = "edit"; // Login ปุ๊บเข้าโหมดแก้ไขให้เลย กดสลับไปดู Dashboard ได้ทันที
+    adminMode = "edit";
     closeModal("loginModal");
     el("loginForm").reset();
     applyAdminUI();

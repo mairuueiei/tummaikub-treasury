@@ -11,12 +11,16 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Particle Canvas Background -->
+  <canvas id="particleCanvas" class="particle-canvas" aria-hidden="true"></canvas>
+
   <!-- Header -->
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
         <div class="brand-logo">
           <i class="fa-solid fa-shield-halved"></i>
+          <span class="logo-spark"></span>
         </div>
         <div>
           <h1>TUMMAIKUB <span class="live-dot" title="ข้อมูลเรียลไทม์"></span></h1>
@@ -25,7 +29,6 @@
       </div>
 
       <div class="top-actions">
-        <!-- สวิตช์สลับโหมดสำหรับ Admin (ไม่จำเป็นต้อง Logout) -->
         <div id="modeSwitchWrap" class="mode-switch hidden" role="group" aria-label="สลับโหมด Admin">
           <button type="button" id="modeViewBtn" class="mode-btn active">
             <i class="fa-regular fa-eye"></i> <span>ดู Dashboard</span>
@@ -54,7 +57,7 @@
     </div>
 
     <!-- Hero Summary & Interactive Progress -->
-    <section class="hero-card">
+    <section class="hero-card shimmer-card">
       <div class="hero-glow"></div>
       <div class="hero-top">
         <div>
@@ -84,28 +87,28 @@
       </div>
 
       <div class="stats-grid">
-        <div class="stat-pill">
+        <div class="stat-pill sparkle-hover">
           <div class="stat-icon-box blue"><i class="fa-solid fa-users"></i></div>
           <div>
             <div class="stat-label">สมาชิกทั้งหมด</div>
             <div class="stat-value" id="statTotal">0</div>
           </div>
         </div>
-        <div class="stat-pill">
+        <div class="stat-pill sparkle-hover">
           <div class="stat-icon-box green"><i class="fa-solid fa-circle-check"></i></div>
           <div>
             <div class="stat-label">ส่งครบแล้ว</div>
             <div class="stat-value text-green" id="statPaid">0</div>
           </div>
         </div>
-        <div class="stat-pill">
+        <div class="stat-pill sparkle-hover">
           <div class="stat-icon-box red"><i class="fa-solid fa-circle-xmark"></i></div>
           <div>
             <div class="stat-label">ยังไม่ส่ง</div>
             <div class="stat-value text-red" id="statUnpaid">0</div>
           </div>
         </div>
-        <div class="stat-pill">
+        <div class="stat-pill sparkle-hover">
           <div class="stat-icon-box sky"><i class="fa-solid fa-sack-dollar"></i></div>
           <div>
             <div class="stat-label">ยอดเงินรวมที่เก็บได้</div>
@@ -145,7 +148,7 @@
       </div>
     </section>
 
-    <!-- Add Member (เฉพาะโหมดแก้ไขของ Admin) -->
+    <!-- Add Member -->
     <section id="adminAddPanel" class="card admin-panel edit-only hidden">
       <div class="panel-header">
         <h3><i class="fa-solid fa-user-plus"></i> เพิ่มสมาชิกในสัปดาห์นี้</h3>
@@ -163,7 +166,6 @@
 
     <!-- Member List -->
     <section class="member-section">
-      <!-- Desktop / Tablet Table -->
       <div class="card table-card desktop-only">
         <table>
           <thead>
@@ -183,17 +185,48 @@
         </table>
       </div>
 
-      <!-- Mobile Card List -->
       <div id="mobileList" class="mobile-list mobile-only">
         <div class="card empty-state">กำลังโหลดข้อมูล...</div>
       </div>
     </section>
   </main>
 
+  <!-- Modal: สร้างสัปดาห์ใหม่ -->
+  <div id="newWeekModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="newWeekTitle">
+    <div class="modal-backdrop" data-close-modal="newWeekModal"></div>
+    <div class="modal-content modal-glow">
+      <div class="modal-header">
+        <h2 id="newWeekTitle"><i class="fa-solid fa-calendar-plus"></i> เปิดรอบสัปดาห์ใหม่</h2>
+        <button type="button" class="icon-btn" data-close-modal="newWeekModal" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="newWeekForm">
+        <div class="form-group">
+          <label for="newWeekName">ชื่อรอบสัปดาห์</label>
+          <input type="text" id="newWeekName" required maxlength="40" placeholder="เช่น สัปดาห์ที่ 1 หรือ 2027-W01" />
+          <div class="preset-chips">
+            <button type="button" class="preset-chip" data-preset="date">ใช้วันที่วันนี้</button>
+            <button type="button" class="preset-chip" data-preset="next">สัปดาห์ถัดไป</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="newWeekGoalPeople">เป้าจำนวนคนที่ต้องส่ง (0 = ใช้จำนวนสมาชิกทั้งหมด)</label>
+          <input type="number" id="newWeekGoalPeople" min="0" step="1" value="0" />
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="copyPrevMembers" checked />
+          <span>ดึงรายชื่อสมาชิกจากสัปดาห์ล่าสุดมาให้เลย (รีเซ็ตยอดเป็น 0)</span>
+        </label>
+        <button type="submit" id="submitNewWeekBtn" class="btn btn-primary full-width" style="margin-top: 14px;">
+          <i class="fa-solid fa-sparkles"></i> สร้างรอบสัปดาห์
+        </button>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: Admin Login -->
   <div id="loginModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="modal-backdrop" data-close-modal="loginModal"></div>
-    <div class="modal-content">
+    <div class="modal-content modal-glow">
       <div class="modal-header">
         <h2 id="loginTitle"><i class="fa-solid fa-lock"></i> Admin Login</h2>
         <button type="button" class="icon-btn" data-close-modal="loginModal" aria-label="ปิด">&times;</button>
@@ -219,10 +252,10 @@
     </div>
   </div>
 
-  <!-- Modal: แก้ไขข้อมูลสมาชิก (กดง่ายบนทั้งคอมและมือถือ) -->
+  <!-- Modal: แก้ไขข้อมูลสมาชิก -->
   <div id="editMemberModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editTitle">
     <div class="modal-backdrop" data-close-modal="editMemberModal"></div>
-    <div class="modal-content">
+    <div class="modal-content modal-glow">
       <div class="modal-header">
         <h2 id="editTitle"><i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลสมาชิก</h2>
         <button type="button" class="icon-btn" data-close-modal="editMemberModal" aria-label="ปิด">&times;</button>
@@ -270,7 +303,7 @@
   <!-- Modal: ตั้งเป้าสัปดาห์นี้ -->
   <div id="goalModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
     <div class="modal-backdrop" data-close-modal="goalModal"></div>
-    <div class="modal-content">
+    <div class="modal-content modal-glow">
       <div class="modal-header">
         <h2 id="goalTitle"><i class="fa-solid fa-sliders"></i> ตั้งเป้าประจำสัปดาห์</h2>
         <button type="button" class="icon-btn" data-close-modal="goalModal" aria-label="ปิด">&times;</button>
