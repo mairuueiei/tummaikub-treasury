@@ -253,14 +253,14 @@ body {
 .btn-danger { background: rgba(251, 113, 133, 0.18); color: #fecdd3; border: 1px solid rgba(251, 113, 133, 0.42); }
 .btn-danger:hover:not(:disabled) { background: #e11d48; color: #fff; }
 .btn-sm { padding: 6px 10px; font-size: 0.8rem; border-radius: 9px; }
-.btn-xs { padding: 2px 8px; font-size: 0.72rem; border-radius: 7px; }
+.btn-xs { padding: 4px 10px; font-size: 0.74rem; border-radius: 8px; }
 .btn-green-soft { background: var(--green-soft); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.42); }
 .btn-green-soft:hover:not(:disabled) { background: rgba(52, 211, 153, 0.28); }
 .btn-red-soft { background: var(--red-soft); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.42); }
 .btn-red-soft:hover:not(:disabled) { background: rgba(251, 113, 133, 0.28); }
 .full-width { width: 100%; }
 
-input, select {
+input, select, textarea {
   font-family: inherit; font-size: 0.9rem; color: var(--text);
   background: #140620; border: 1px solid var(--border);
   border-radius: 12px; padding: 9px 12px; outline: none;
@@ -268,7 +268,7 @@ input, select {
   min-width: 0;
 }
 input[type="date"] { color-scheme: dark; }
-input:focus, select:focus {
+input:focus, select:focus, textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(232, 121, 249, 0.28);
 }
@@ -422,11 +422,12 @@ input:focus, select:focus {
 /* Table UX/UI */
 .table-card { padding: 0; overflow: hidden; }
 .table-meta-bar {
-  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
   padding: 10px 16px;
   border-bottom: 1px solid var(--border);
   background: rgba(22, 7, 36, 0.65);
 }
+.table-meta-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 14px 16px; text-align: left; border-bottom: 1px solid rgba(232, 121, 249, 0.16); vertical-align: middle; }
@@ -472,6 +473,19 @@ tbody tr.is-admin-row { cursor: pointer; }
 
 .note-text { color: var(--muted); font-size: 0.84rem; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .action-group { display: flex; gap: 6px; flex-wrap: nowrap; }
+
+/* Preset Modal */
+.preset-options-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; }
+.preset-toggle {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 0.84rem; color: var(--muted); cursor: pointer;
+}
+.preset-toggle input { width: 16px; height: 16px; accent-color: var(--primary); }
+.preset-textarea {
+  width: 100%; min-height: 230px; resize: vertical;
+  font-size: 0.86rem; line-height: 1.65;
+  background: #10041a;
+}
 
 /* Modals */
 .modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; }

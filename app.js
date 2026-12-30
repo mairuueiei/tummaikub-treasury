@@ -487,6 +487,70 @@ function askConfirm(title, desc, cb) {
   openModal("confirmModal");
 }
 
+function buildUnpaidPresetText() {
+  const week = state.weeks.find((w) => w.id === state.currentWeekId);
+  const weekTarget = Number(week?.target || 300000);
+  const includeNote = Boolean($("presetIncludeNote")?.checked);
+  const includeProgress = Boolean($("presetIncludeProgress")?.checked);
+
+  const unpaidItems = state.members
+    .map((m) => {
+      const target = Number(m.target ?? weekTarget);
+      const paid = Number(m.paid || 0);
+      const remaining = Math.max(0, target - paid);
+      return { ...m, target, paid, remaining, isDone: paid >= target && target > 0 };
+    })
+    .filter((m) => !m.isDone);
+
+  if (!unpaidItems.length) {
+    return `✅ ${week?.label || "สัปดาห์นี้"} ส่งครบทุกคนแล้วครับ!`;
+  }
+
+  const totalRemaining = unpaidItems.reduce((sum, m) => sum + m.remaining, 0);
+  const lines = [
+    `📢 รายชื่อคนที่ยังไม่ส่ง / ค้างยอด Fam TUMMAIKUB`,
+    `🗓️ ${week?.label || "ไม่ระบุสัปดาห์"}`,
+    `💰 ยอดค้างรวม: ${fmt(totalRemaining)} (${unpaidItems.length} คน)`,
+    ""
+  ];
+
+  unpaidItems.forEach((m, idx) => {
+    const phone = String(m.phone || "").trim() || "-";
+    const parts = [
+      `${idx + 1}. ${m.name}`,
+      `เบอร์: ${phone}`,
+      `ค้าง: ${fmt(m.remaining)}`
+    ];
+    if (includeProgress) parts.push(`(ส่งแล้ว ${fmt(m.paid)}/${fmt(m.target)})`);
+    if (includeNote && String(m.note || "").trim()) parts.push(`[${String(m.note).trim()}]`);
+    lines.push(parts.join(" | "));
+  });
+
+  return lines.join("\n");
+}
+
+function openUnpaidPresetModal() {
+  $("unpaidPresetText").value = buildUnpaidPresetText();
+  openModal("unpaidPresetModal");
+}
+
+async function copyTextToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = $("unpaidPresetText");
+    if (!ta) return false;
+    ta.focus();
+    ta.select();
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    }
+  }
+}
+
 function syncAdminUI() {
   const show = state.isAdmin;
   $("viewModeBtn").classList.toggle("active", !show);
@@ -612,12 +676,8 @@ function renderMembers() {
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       const text = btn.dataset.copy || "";
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast(`คัดลอกเบอร์ ${text} แล้ว`);
-      } catch {
-        showToast("ไม่สามารถคัดลอกได้", true);
-      }
+      const ok = await copyTextToClipboard(text);
+      showToast(ok ? `คัดลอกเบอร์ ${text} แล้ว` : "ไม่สามารถคัดลอกได้", !ok);
     });
   });
 
@@ -752,6 +812,23 @@ async function fillMemberFull(id) {
 function bindEvents() {
   document.querySelectorAll("[data-close]").forEach((el) => {
     el.addEventListener("click", () => closeModal(el.dataset.close));
+  });
+
+  $("copyUnpaidBtn")?.addEventListener("click", openUnpaidPresetModal);
+  $("presetIncludeNote")?.addEventListener("change", () => {
+    $("unpaidPresetText").value = buildUnpaidPresetText();
+  });
+  $("presetIncludeProgress")?.addEventListener("change", () => {
+    $("unpaidPresetText").value = buildUnpaidPresetText();
+  });
+  $("confirmCopyPresetBtn")?.addEventListener("click", async () => {
+    const ok = await copyTextToClipboard($("unpaidPresetText").value || "");
+    if (ok) {
+      closeModal("unpaidPresetModal");
+      showToast("คัดลอกพรีเซ็ตคนยังไม่ส่งแล้ว");
+    } else {
+      showToast("คัดลอกไม่สำเร็จ ลองกด Ctrl+C เอง", true);
+    }
   });
 
   $("adminModeBtn").addEventListener("click", () => {

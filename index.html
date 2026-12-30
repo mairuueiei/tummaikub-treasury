@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
   <canvas id="particleCanvas" class="particle-canvas"></canvas>
@@ -241,7 +241,13 @@
     <section class="card table-card glow-card">
       <div class="table-meta-bar">
         <span id="tableResultCount" class="hint">แสดง 0 รายการ</span>
-        <span class="hint hide-xs">คลิกเบอร์โทรเพื่อคัดลอก</span>
+        <div class="table-meta-actions">
+          <span class="hint hide-xs">คลิกเบอร์โทรเพื่อคัดลอก</span>
+          <button id="copyUnpaidBtn" class="btn btn-secondary btn-xs" type="button">
+            <i class="fa-regular fa-copy"></i>
+            <span>คัดลอกคนค้างส่ง</span>
+          </button>
+        </div>
       </div>
       <div class="table-scroll">
         <table>
@@ -262,6 +268,35 @@
       </div>
     </section>
   </main>
+
+  <!-- Copy Unpaid Preset Modal -->
+  <div id="unpaidPresetModal" class="modal hidden">
+    <div class="modal-backdrop" data-close="unpaidPresetModal"></div>
+    <div class="modal-content modal-wide modal-glow">
+      <div class="modal-header">
+        <h2><i class="fa-regular fa-copy"></i> พรีเซ็ตข้อความคนยังไม่ส่ง</h2>
+        <button class="icon-btn" type="button" data-close="unpaidPresetModal">&times;</button>
+      </div>
+      <div class="preset-options-row">
+        <label class="preset-toggle">
+          <input id="presetIncludeNote" type="checkbox" checked />
+          <span>แนบหมายเหตุด้วย</span>
+        </label>
+        <label class="preset-toggle">
+          <input id="presetIncludeProgress" type="checkbox" checked />
+          <span>แนบยอดที่ส่งแล้ว</span>
+        </label>
+      </div>
+      <div class="form-group" style="margin-bottom: 12px;">
+        <textarea id="unpaidPresetText" class="preset-textarea" rows="11" spellcheck="false"></textarea>
+      </div>
+      <div class="modal-footer-actions">
+        <button id="confirmCopyPresetBtn" type="button" class="btn btn-primary full-width">
+          <i class="fa-regular fa-copy"></i> คัดลอกข้อความนี้
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Admin Login Modal -->
   <div id="loginModal" class="modal hidden">
@@ -427,6 +462,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>
