@@ -21,7 +21,6 @@ const firebaseConfig = {
 
 const DEFAULT_TARGET = 300000;
 
-// DOM Helper
 const el = (id) => document.getElementById(id);
 const fmtMoney = (n) => Number(n || 0).toLocaleString("en-US");
 
@@ -31,23 +30,23 @@ function showToast(msg, isError = false) {
   toast.textContent = msg;
   toast.className = isError ? "toast error" : "toast";
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.add("hidden"), 3200);
+  toastTimer = setTimeout(() => toast.classList.add("hidden"), 3000);
 }
 
 // ======================================================
-// ผูก UI Events ก่อนเสมอ (กันปุ่มค้างแม้ Config พัง)
+// Modal Helper (เปิด/ปิด ได้ทุก Modal)
 // ======================================================
-const loginModal = el("loginModal");
-const openModal = () => loginModal.classList.remove("hidden");
-const closeModal = () => loginModal.classList.add("hidden");
+const openModal = (id) => el(id).classList.remove("hidden");
+const closeModal = (id) => el(id).classList.add("hidden");
 
-el("loginBtn").addEventListener("click", openModal);
-el("closeModalBtn").addEventListener("click", closeModal);
-loginModal.addEventListener("click", (e) => {
-  if (e.target.dataset.closeModal) closeModal();
+el("loginBtn").addEventListener("click", () => openModal("loginModal"));
+document.querySelectorAll("[data-close-modal]").forEach((node) => {
+  node.addEventListener("click", () => closeModal(node.dataset.closeModal));
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeModal();
+  if (e.key === "Escape") {
+    ["loginModal", "editMemberModal", "goalModal"].forEach(closeModal);
+  }
 });
 
 el("togglePassBtn").addEventListener("click", () => {
@@ -59,16 +58,51 @@ el("togglePassBtn").addEventListener("click", () => {
     : '<i class="fa-regular fa-eye"></i>';
 });
 
+// ======================================================
 // State
+// ======================================================
 let auth = null;
 let db = null;
 let currentUser = null;
+let adminMode = "view"; // 'view' = ดู Dashboard สวยๆ, 'edit' = แก้ไขข้อมูล
 let currentWeekId = "";
+let currentWeekMeta = { goalPeople: 0, goalNote: "" };
 let currentFilter = "all";
 let members = [];
 let unsubMembers = null;
+let unsubWeekMeta = null;
 
-// Segment Filter
+// เช็กว่ากำลังอยู่ในโหมดแก้ไขหรือไม่
+const isEditMode = () => !!currentUser && adminMode === "edit";
+
+function applyAdminUI() {
+  const loggedIn = !!currentUser;
+  const editing = isEditMode();
+
+  el("loginBtn").classList.toggle("hidden", loggedIn);
+  el("logoutBtn").classList.toggle("hidden", !loggedIn);
+  el("modeSwitchWrap").classList.toggle("hidden", !loggedIn);
+
+  el("modeViewBtn").classList.toggle("active", adminMode === "view");
+  el("modeEditBtn").classList.toggle("active", adminMode === "edit");
+
+  document.querySelectorAll(".edit-only").forEach((node) => {
+    node.classList.toggle("hidden", !editing);
+  });
+
+  renderAll();
+}
+
+el("modeViewBtn").addEventListener("click", () => {
+  adminMode = "view";
+  applyAdminUI();
+});
+el("modeEditBtn").addEventListener("click", () => {
+  adminMode = "edit";
+  applyAdminUI();
+});
+
+// Filter & Search
 document.querySelectorAll(".seg-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
@@ -77,7 +111,6 @@ document.querySelectorAll(".seg-btn").forEach((btn) => {
     renderAll();
   });
 });
-
 el("searchInput").addEventListener("input", renderAll);
 
 // คัดลอกรายชื่อคนยังไม่ส่ง
@@ -98,12 +131,12 @@ el("copyUnpaidBtn").addEventListener("click", async () => {
 });
 
 // ======================================================
-// เชื่อมต่อ Firebase แบบปลอดภัย
+// Firebase Init
 // ======================================================
 const hasConfig = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("วาง_");
 if (!hasConfig) {
   el("configAlert").classList.remove("hidden");
-  el("configAlertText").textContent = "ยังไม่ได้ใส่ firebaseConfig ในไฟล์ app.js — ปุ่มบันทึกและล็อกอินจะยังใช้งานไม่ได้";
+  el("configAlertText").textContent = "ยังไม่ได้ใส่ firebaseConfig ในไฟล์ app.js";
 } else {
   try {
     const app = initializeApp(firebaseConfig);
@@ -112,14 +145,8 @@ if (!hasConfig) {
 
     onAuthStateChanged(auth, (user) => {
       currentUser = user;
-      const isAdmin = !!user;
-      el("loginBtn").classList.toggle("hidden", isAdmin);
-      el("logoutBtn").classList.toggle("hidden", !isAdmin);
-      el("adminBadge").classList.toggle("hidden", !isAdmin);
-      el("adminAddPanel").classList.toggle("hidden", !isAdmin);
-      el("newWeekBtn").classList.toggle("hidden", !isAdmin);
-      el("actionColHead").classList.toggle("hidden", !isAdmin);
-      renderAll();
+      if (!user) adminMode = "view";
+      applyAdminUI();
     });
 
     loadWeeks();
@@ -130,7 +157,7 @@ if (!hasConfig) {
 }
 
 // ======================================================
-// ฟังก์ชันจัดการข้อมูล Firestore
+// Firestore Data
 // ======================================================
 async function loadWeeks(selectId = null) {
   if (!db) return;
@@ -145,6 +172,7 @@ async function loadWeeks(selectId = null) {
       opt.value = "";
       opt.textContent = "ยังไม่มีรอบสัปดาห์";
       sel.appendChild(opt);
+      currentWeekId = "";
       members = [];
       renderAll();
       return;
@@ -159,18 +187,29 @@ async function loadWeeks(selectId = null) {
 
     currentWeekId = selectId && weekIds.includes(selectId) ? selectId : weekIds[0];
     sel.value = currentWeekId;
-    subscribeMembers(currentWeekId);
+    subscribeWeek(currentWeekId);
   } catch (err) {
     showToast("โหลดสัปดาห์ไม่สำเร็จ: " + err.message, true);
   }
 }
 
-function subscribeMembers(weekId) {
+function subscribeWeek(weekId) {
   if (unsubMembers) unsubMembers();
+  if (unsubWeekMeta) unsubWeekMeta();
   if (!db || !weekId) return;
 
-  const colRef = collection(db, "weeks", weekId, "members");
-  unsubMembers = onSnapshot(colRef, (snap) => {
+  // ฟังค่าเป้าหมายประจำสัปดาห์
+  unsubWeekMeta = onSnapshot(doc(db, "weeks", weekId), (snap) => {
+    const data = snap.exists() ? snap.data() : {};
+    currentWeekMeta = {
+      goalPeople: Number(data.goalPeople || 0),
+      goalNote: data.goalNote || ""
+    };
+    renderAll();
+  });
+
+  // ฟังรายชื่อสมาชิก
+  unsubMembers = onSnapshot(collection(db, "weeks", weekId, "members"), (snap) => {
     members = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     members.sort((a, b) => (a.name || "").localeCompare(b.name || "", "th"));
     renderAll();
@@ -181,29 +220,44 @@ function subscribeMembers(weekId) {
 
 el("weekSelect").addEventListener("change", (e) => {
   currentWeekId = e.target.value;
-  subscribeMembers(currentWeekId);
+  subscribeWeek(currentWeekId);
 });
 
 // ======================================================
-// Render: สรุปยอด + Table (คอม/ไอแพด) + Card (มือถือ)
+// Render
 // ======================================================
 function renderAll() {
   const total = members.length;
   const paidCount = members.filter((m) => m.paid).length;
   const unpaidCount = total - paidCount;
   const collected = members.reduce((s, m) => s + Number(m.paidAmount || 0), 0);
-  const target = members.reduce((s, m) => s + Number(m.targetAmount ?? DEFAULT_TARGET), 0);
-  const remain = Math.max(0, target - collected);
-  const pct = target > 0 ? Math.min(100, Math.round((collected / target) * 100)) : 0;
+
+  // เป้าจำนวนคน: ถ้า Admin ตั้งไว้ > 0 ใช้ค่านั้น, ถ้าไม่ตั้งใช้จำนวนสมาชิกทั้งหมด
+  const goalPeople = currentWeekMeta.goalPeople > 0 ? currentWeekMeta.goalPeople : total;
+  const pct = goalPeople > 0 ? Math.min(100, Math.round((paidCount / goalPeople) * 100)) : 0;
+
+  el("heroWeekLabel").textContent = currentWeekId || "ยังไม่ได้เลือกสัปดาห์";
+  el("statPaidHero").textContent = paidCount;
+  el("statGoalPeople").textContent = goalPeople;
+  el("statPercent").textContent = `${pct}%`;
+  el("progressBar").style.width = `${pct}%`;
+  el("statGoalMoneySub").textContent = currentWeekMeta.goalNote
+    ? currentWeekMeta.goalNote
+    : `ยอดเก็บได้ ${fmtMoney(collected)}`;
+
+  const goalChip = el("goalStatusChip");
+  if (goalPeople > 0 && paidCount >= goalPeople) {
+    goalChip.textContent = "🎉 ครบเป้าแล้ว!";
+    goalChip.className = "goal-chip done";
+  } else {
+    goalChip.textContent = `เหลืออีก ${Math.max(0, goalPeople - paidCount)} คน`;
+    goalChip.className = "goal-chip";
+  }
 
   el("statTotal").textContent = total;
   el("statPaid").textContent = paidCount;
   el("statUnpaid").textContent = unpaidCount;
   el("statCollected").textContent = fmtMoney(collected);
-  el("statTarget").textContent = fmtMoney(target);
-  el("statRemain").textContent = fmtMoney(remain);
-  el("statPercent").textContent = `${pct}%`;
-  el("progressBar").style.width = `${pct}%`;
 
   const q = el("searchInput").value.trim().toLowerCase();
   const filtered = members.filter((m) => {
@@ -216,9 +270,17 @@ function renderAll() {
   renderMobileCards(filtered);
 }
 
+function getStatusInfo(m) {
+  const target = Number(m.targetAmount ?? DEFAULT_TARGET);
+  const paidAmt = Number(m.paidAmount || 0);
+  if (m.paid) return { cls: "paid", icon: "fa-check" };
+  if (paidAmt > 0 && paidAmt < target) return { cls: "partial", icon: "fa-hourglass-half" };
+  return { cls: "unpaid", icon: "fa-xmark" };
+}
+
 function renderTable(list) {
   const body = el("tableBody");
-  const isAdmin = !!currentUser;
+  const editing = isEditMode();
   body.innerHTML = "";
 
   if (list.length === 0) {
@@ -226,7 +288,7 @@ function renderTable(list) {
     const td = document.createElement("td");
     td.colSpan = 7;
     td.className = "empty-state";
-    td.textContent = currentWeekId ? "ไม่พบรายชื่อที่ตรงเงื่อนไข" : "ยังไม่มีข้อมูล กรุณาให้ Admin สร้างสัปดาห์ใหม่";
+    td.textContent = currentWeekId ? "ไม่พบรายชื่อที่ตรงเงื่อนไข" : "ยังไม่มีข้อมูล กรุณาเข้าโหมดแก้ไขเพื่อสร้างสัปดาห์ใหม่";
     tr.appendChild(td);
     body.appendChild(tr);
     return;
@@ -236,60 +298,36 @@ function renderTable(list) {
     const target = Number(m.targetAmount ?? DEFAULT_TARGET);
     const paidAmt = Number(m.paidAmount || 0);
     const remain = Math.max(0, target - paidAmt);
+    const st = getStatusInfo(m);
 
     const tr = document.createElement("tr");
 
-    // สถานะ
     const tdSt = document.createElement("td");
     tdSt.style.textAlign = "center";
-    const badge = document.createElement("span");
-    badge.className = m.paid ? "status-badge paid" : "status-badge unpaid";
-    badge.innerHTML = m.paid ? '<i class="fa-solid fa-check"></i>' : '<i class="fa-solid fa-xmark"></i>';
-    tdSt.appendChild(badge);
-    tr.appendChild(tdSt);
+    tdSt.innerHTML = `<span class="status-badge ${st.cls}"><i class="fa-solid ${st.icon}"></i></span>`;
 
-    // ชื่อ
     const tdName = document.createElement("td");
     tdName.style.fontWeight = "600";
     tdName.textContent = m.name || "-";
-    tr.appendChild(tdName);
 
-    // ยอดเป้า
     const tdT = document.createElement("td");
-    if (isAdmin) {
-      const inp = document.createElement("input");
-      inp.type = "number"; inp.className = "inline-input"; inp.value = target; inp.id = `t-target-${m.id}`;
-      tdT.appendChild(inp);
-    } else tdT.textContent = fmtMoney(target);
-    tr.appendChild(tdT);
+    tdT.textContent = fmtMoney(target);
 
-    // ส่งแล้ว
     const tdP = document.createElement("td");
-    if (isAdmin) {
-      const inp = document.createElement("input");
-      inp.type = "number"; inp.className = "inline-input"; inp.value = paidAmt; inp.id = `t-paid-${m.id}`;
-      tdP.appendChild(inp);
-    } else tdP.textContent = fmtMoney(paidAmt);
-    tr.appendChild(tdP);
+    tdP.textContent = fmtMoney(paidAmt);
 
-    // ค้างจ่าย
     const tdR = document.createElement("td");
     tdR.textContent = fmtMoney(remain);
     tdR.className = remain > 0 ? "text-red" : "text-green";
     tdR.style.fontWeight = "600";
-    tr.appendChild(tdR);
 
-    // หมายเหตุ
     const tdN = document.createElement("td");
-    if (isAdmin) {
-      const inp = document.createElement("input");
-      inp.type = "text"; inp.className = "inline-note"; inp.value = m.note || ""; inp.id = `t-note-${m.id}`;
-      tdN.appendChild(inp);
-    } else tdN.textContent = m.note || "-";
-    tr.appendChild(tdN);
+    tdN.textContent = m.note || "-";
+    tdN.style.color = m.note ? "var(--text)" : "var(--muted)";
 
-    // ปุ่ม Admin
-    if (isAdmin) {
+    tr.append(tdSt, tdName, tdT, tdP, tdR, tdN);
+
+    if (editing) {
       const tdA = document.createElement("td");
       const wrap = document.createElement("div");
       wrap.className = "action-group";
@@ -297,22 +335,17 @@ function renderTable(list) {
       const tog = document.createElement("button");
       tog.type = "button";
       tog.className = m.paid ? "btn btn-sm btn-red-soft" : "btn btn-sm btn-green-soft";
-      tog.textContent = m.paid ? "✕ ยังไม่ส่ง" : "✓ ส่งแล้ว";
-      tog.onclick = () => toggleStatus(m, tog);
+      tog.innerHTML = m.paid ? '<i class="fa-solid fa-xmark"></i> ยังไม่ส่ง' : '<i class="fa-solid fa-check"></i> ส่งแล้ว';
+      tog.onclick = () => quickToggle(m, tog);
 
-      const sav = document.createElement("button");
-      sav.type = "button";
-      sav.className = "btn btn-sm btn-primary";
-      sav.textContent = "บันทึก";
-      sav.onclick = () => saveMember(m, `t-target-${m.id}`, `t-paid-${m.id}`, `t-note-${m.id}`, sav);
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-sm btn-secondary";
+      editBtn.innerHTML = '<i class="fa-solid fa-pen"></i>';
+      editBtn.title = "แก้ไขยอด/หมายเหตุ";
+      editBtn.onclick = () => openEditMember(m);
 
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "btn btn-sm btn-secondary";
-      del.innerHTML = '<i class="fa-solid fa-trash"></i>';
-      del.onclick = () => deleteMember(m);
-
-      wrap.append(tog, sav, del);
+      wrap.append(tog, editBtn);
       tdA.appendChild(wrap);
       tr.appendChild(tdA);
     }
@@ -323,13 +356,13 @@ function renderTable(list) {
 
 function renderMobileCards(list) {
   const wrap = el("mobileList");
-  const isAdmin = !!currentUser;
+  const editing = isEditMode();
   wrap.innerHTML = "";
 
   if (list.length === 0) {
     const div = document.createElement("div");
     div.className = "card empty-state";
-    div.textContent = currentWeekId ? "ไม่พบรายชื่อที่ตรงเงื่อนไข" : "ยังไม่มีข้อมูล กรุณาให้ Admin สร้างสัปดาห์ใหม่";
+    div.textContent = currentWeekId ? "ไม่พบรายชื่อที่ตรงเงื่อนไข" : "ยังไม่มีข้อมูล กรุณาเข้าโหมดแก้ไขเพื่อสร้างสัปดาห์ใหม่";
     wrap.appendChild(div);
     return;
   }
@@ -338,9 +371,10 @@ function renderMobileCards(list) {
     const target = Number(m.targetAmount ?? DEFAULT_TARGET);
     const paidAmt = Number(m.paidAmount || 0);
     const remain = Math.max(0, target - paidAmt);
+    const st = getStatusInfo(m);
 
     const card = document.createElement("div");
-    card.className = `m-card ${m.paid ? "paid" : "unpaid"}`;
+    card.className = `m-card ${st.cls}`;
 
     const top = document.createElement("div");
     top.className = "m-top";
@@ -348,8 +382,8 @@ function renderMobileCards(list) {
     nameEl.className = "m-name";
     nameEl.textContent = m.name || "-";
     const badge = document.createElement("span");
-    badge.className = m.paid ? "status-badge paid" : "status-badge unpaid";
-    badge.innerHTML = m.paid ? '<i class="fa-solid fa-check"></i>' : '<i class="fa-solid fa-xmark"></i>';
+    badge.className = `status-badge ${st.cls}`;
+    badge.innerHTML = `<i class="fa-solid ${st.icon}"></i>`;
     top.append(nameEl, badge);
     card.appendChild(top);
 
@@ -362,48 +396,31 @@ function renderMobileCards(list) {
     `;
     card.appendChild(grid);
 
-    if (m.note && !isAdmin) {
+    if (m.note) {
       const note = document.createElement("div");
       note.className = "m-note";
       note.textContent = "หมายเหตุ: " + m.note;
       card.appendChild(note);
     }
 
-    if (isAdmin) {
-      const fields = document.createElement("div");
-      fields.className = "m-admin-fields";
-      const iT = document.createElement("input");
-      iT.type = "number"; iT.value = target; iT.id = `m-target-${m.id}`; iT.placeholder = "ยอดเป้า";
-      const iP = document.createElement("input");
-      iP.type = "number"; iP.value = paidAmt; iP.id = `m-paid-${m.id}`; iP.placeholder = "ยอดส่งแล้ว";
-      fields.append(iT, iP);
-
-      const iN = document.createElement("input");
-      iN.type = "text"; iN.value = m.note || ""; iN.id = `m-note-${m.id}`; iN.placeholder = "หมายเหตุ...";
-
+    if (editing) {
       const acts = document.createElement("div");
       acts.className = "m-admin-actions";
 
       const tog = document.createElement("button");
       tog.type = "button";
       tog.className = m.paid ? "btn btn-sm btn-red-soft" : "btn btn-sm btn-green-soft";
-      tog.textContent = m.paid ? "✕ ยังไม่ส่ง" : "✓ ส่งแล้ว";
-      tog.onclick = () => toggleStatus(m, tog);
+      tog.innerHTML = m.paid ? '<i class="fa-solid fa-xmark"></i> เปลี่ยนเป็นยังไม่ส่ง' : '<i class="fa-solid fa-check"></i> ติ๊กว่าส่งครบแล้ว';
+      tog.onclick = () => quickToggle(m, tog);
 
-      const sav = document.createElement("button");
-      sav.type = "button";
-      sav.className = "btn btn-sm btn-primary";
-      sav.textContent = "บันทึก";
-      sav.onclick = () => saveMember(m, `m-target-${m.id}`, `m-paid-${m.id}`, `m-note-${m.id}`, sav);
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-sm btn-secondary";
+      editBtn.innerHTML = '<i class="fa-solid fa-pen"></i> แก้ไข';
+      editBtn.onclick = () => openEditMember(m);
 
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "btn btn-sm btn-secondary";
-      del.innerHTML = '<i class="fa-solid fa-trash"></i>';
-      del.onclick = () => deleteMember(m);
-
-      acts.append(tog, sav, del);
-      card.append(fields, iN, acts);
+      acts.append(tog, editBtn);
+      card.appendChild(acts);
     }
 
     wrap.appendChild(card);
@@ -411,9 +428,9 @@ function renderMobileCards(list) {
 }
 
 // ======================================================
-// Actions (Admin)
+// Admin Actions
 // ======================================================
-async function toggleStatus(member, btn) {
+async function quickToggle(member, btn) {
   btn.disabled = true;
   try {
     const newPaid = !member.paid;
@@ -422,7 +439,7 @@ async function toggleStatus(member, btn) {
       paid: newPaid,
       paidAmount: newPaid ? target : 0
     }, { merge: true });
-    showToast(`อัปเดต ${member.name} เรียบร้อย`);
+    showToast(`${member.name}: ${newPaid ? "ส่งครบแล้ว ✓" : "ยังไม่ส่ง ✕"}`);
   } catch (err) {
     showToast("อัปเดตไม่สำเร็จ: " + err.message, true);
   } finally {
@@ -430,34 +447,87 @@ async function toggleStatus(member, btn) {
   }
 }
 
-async function saveMember(member, targetId, paidId, noteId, btn) {
+// เปิด Modal แก้ไขรายบุคคล
+function openEditMember(m) {
+  el("editMemberId").value = m.id;
+  el("editMemberName").value = m.name || "";
+  el("editMemberTarget").value = Number(m.targetAmount ?? DEFAULT_TARGET);
+  el("editMemberPaid").value = Number(m.paidAmount || 0);
+  el("editMemberNote").value = m.note || "";
+  openModal("editMemberModal");
+}
+
+el("fillFullBtn").addEventListener("click", () => {
+  el("editMemberPaid").value = el("editMemberTarget").value;
+});
+el("fillZeroBtn").addEventListener("click", () => {
+  el("editMemberPaid").value = 0;
+});
+
+el("editMemberForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = el("editMemberId").value;
+  const name = el("editMemberName").value.trim();
+  const targetAmount = Math.max(0, Number(el("editMemberTarget").value || 0));
+  const paidAmount = Math.max(0, Number(el("editMemberPaid").value || 0));
+  const note = el("editMemberNote").value.trim();
+  const paid = paidAmount >= targetAmount && targetAmount > 0;
+
+  const btn = el("saveEditMemberBtn");
   btn.disabled = true;
   try {
-    const targetAmount = Math.max(0, Number(el(targetId).value || 0));
-    const paidAmount = Math.max(0, Number(el(paidId).value || 0));
-    const note = el(noteId).value.trim();
-    const paid = paidAmount >= targetAmount && targetAmount > 0;
-    await setDoc(doc(db, "weeks", currentWeekId, "members", member.id), {
-      targetAmount, paidAmount, note, paid
+    await setDoc(doc(db, "weeks", currentWeekId, "members", id), {
+      name, targetAmount, paidAmount, note, paid
     }, { merge: true });
-    showToast(`บันทึกข้อมูล ${member.name} แล้ว`);
+    closeModal("editMemberModal");
+    showToast(`บันทึก ${name} เรียบร้อย`);
   } catch (err) {
     showToast("บันทึกไม่สำเร็จ: " + err.message, true);
   } finally {
     btn.disabled = false;
   }
-}
+});
 
-async function deleteMember(member) {
-  if (!confirm(`ลบรายชื่อ "${member.name}" ออกจากสัปดาห์นี้ใช่ไหม?`)) return;
+el("deleteFromModalBtn").addEventListener("click", async () => {
+  const id = el("editMemberId").value;
+  const name = el("editMemberName").value;
+  if (!confirm(`ลบรายชื่อ "${name}" ออกจากสัปดาห์นี้ใช่ไหม?`)) return;
   try {
-    await deleteDoc(doc(db, "weeks", currentWeekId, "members", member.id));
-    showToast(`ลบ ${member.name} แล้ว`);
+    await deleteDoc(doc(db, "weeks", currentWeekId, "members", id));
+    closeModal("editMemberModal");
+    showToast(`ลบ ${name} แล้ว`);
   } catch (err) {
     showToast("ลบไม่สำเร็จ: " + err.message, true);
   }
-}
+});
 
+// ตั้งเป้าหมายประจำสัปดาห์
+el("editGoalBtn").addEventListener("click", () => {
+  if (!currentWeekId) return showToast("กรุณาสร้างสัปดาห์ก่อน", true);
+  el("goalPeopleInput").value = currentWeekMeta.goalPeople || 0;
+  el("goalNoteInput").value = currentWeekMeta.goalNote || "";
+  openModal("goalModal");
+});
+
+el("goalForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = el("saveGoalBtn");
+  btn.disabled = true;
+  try {
+    await setDoc(doc(db, "weeks", currentWeekId), {
+      goalPeople: Math.max(0, Number(el("goalPeopleInput").value || 0)),
+      goalNote: el("goalNoteInput").value.trim()
+    }, { merge: true });
+    closeModal("goalModal");
+    showToast("บันทึกเป้าหมายสัปดาห์นี้แล้ว");
+  } catch (err) {
+    showToast("บันทึกเป้าหมายไม่สำเร็จ: " + err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// สร้างสัปดาห์ใหม่
 el("newWeekBtn").addEventListener("click", async () => {
   if (!db) return showToast("ยังไม่ได้เชื่อมต่อ Firebase", true);
   const name = prompt("ตั้งชื่อรอบสัปดาห์ (เช่น สัปดาห์-1 หรือ 2026-W53):", `สัปดาห์-${new Date().toISOString().slice(0, 10)}`);
@@ -466,7 +536,7 @@ el("newWeekBtn").addEventListener("click", async () => {
   try {
     const ref = doc(db, "weeks", cleanId);
     const snap = await getDoc(ref);
-    if (!snap.exists()) await setDoc(ref, { createdAt: Date.now() });
+    if (!snap.exists()) await setDoc(ref, { createdAt: Date.now(), goalPeople: 0, goalNote: "" });
     await loadWeeks(cleanId);
     showToast(`เปิดรอบสัปดาห์ ${cleanId} แล้ว`);
   } catch (err) {
@@ -474,6 +544,7 @@ el("newWeekBtn").addEventListener("click", async () => {
   }
 });
 
+// เพิ่มสมาชิก
 el("addMemberForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentWeekId) return showToast("กรุณาสร้างสัปดาห์ใหม่ก่อน", true);
@@ -504,8 +575,10 @@ el("loginForm").addEventListener("submit", async (e) => {
   btn.disabled = true;
   try {
     await signInWithEmailAndPassword(auth, el("adminEmail").value.trim(), el("adminPassword").value);
-    closeModal();
+    adminMode = "edit"; // Login ปุ๊บเข้าโหมดแก้ไขให้เลย กดสลับไปดู Dashboard ได้ทันที
+    closeModal("loginModal");
     el("loginForm").reset();
+    applyAdminUI();
     showToast("เข้าสู่ระบบ Admin สำเร็จ");
   } catch (err) {
     showToast("อีเมลหรือรหัสผ่านไม่ถูกต้อง", true);
@@ -517,5 +590,7 @@ el("loginForm").addEventListener("submit", async (e) => {
 el("logoutBtn").addEventListener("click", async () => {
   if (!auth) return;
   await signOut(auth);
+  adminMode = "view";
+  applyAdminUI();
   showToast("ออกจากระบบแล้ว");
 });

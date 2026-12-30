@@ -19,51 +19,68 @@
           <i class="fa-solid fa-shield-halved"></i>
         </div>
         <div>
-          <h1>TUMMAIKUB</h1>
+          <h1>TUMMAIKUB <span class="live-dot" title="ข้อมูลเรียลไทม์"></span></h1>
           <p class="subtitle">FiveM Family Weekly Treasury</p>
         </div>
       </div>
 
       <div class="top-actions">
-        <span id="adminBadge" class="admin-pill hidden">
-          <i class="fa-solid fa-user-shield"></i> Admin
-        </span>
+        <!-- สวิตช์สลับโหมดสำหรับ Admin (ไม่จำเป็นต้อง Logout) -->
+        <div id="modeSwitchWrap" class="mode-switch hidden" role="group" aria-label="สลับโหมด Admin">
+          <button type="button" id="modeViewBtn" class="mode-btn active">
+            <i class="fa-regular fa-eye"></i> <span>ดู Dashboard</span>
+          </button>
+          <button type="button" id="modeEditBtn" class="mode-btn">
+            <i class="fa-solid fa-pen-to-square"></i> <span>โหมดแก้ไข</span>
+          </button>
+        </div>
+
         <button type="button" id="loginBtn" class="btn btn-primary">
           <i class="fa-solid fa-right-to-bracket"></i>
           <span>Admin Login</span>
         </button>
-        <button type="button" id="logoutBtn" class="btn btn-danger hidden">
+        <button type="button" id="logoutBtn" class="btn btn-danger hidden" title="ออกจากระบบ Admin">
           <i class="fa-solid fa-right-from-bracket"></i>
-          <span>Logout</span>
+          <span class="hide-xs">Logout</span>
         </button>
       </div>
     </div>
   </header>
 
   <main class="container main-content">
-    <!-- แถบแจ้งเตือนกรณีเชื่อม Firebase ยังไม่สมบูรณ์ -->
     <div id="configAlert" class="alert alert-warning hidden">
       <i class="fa-solid fa-triangle-exclamation"></i>
       <span id="configAlertText">กรุณาตรวจสอบการตั้งค่า Firebase</span>
     </div>
 
-    <!-- สรุปภาพรวม & Progress Bar -->
+    <!-- Hero Summary & Interactive Progress -->
     <section class="hero-card">
+      <div class="hero-glow"></div>
       <div class="hero-top">
         <div>
-          <p class="hero-label">ยอดรวมที่เก็บได้ในสัปดาห์นี้</p>
+          <div class="hero-badge-row">
+            <span class="week-chip" id="heroWeekLabel">ยังไม่ได้เลือกสัปดาห์</span>
+            <span id="goalStatusChip" class="goal-chip">กำลังเก็บยอด</span>
+          </div>
+          <p class="hero-label">ความคืบหน้าจำนวนคนที่ส่งเงินสัปดาห์นี้</p>
           <div class="hero-money">
-            <span id="statCollected">0</span>
-            <span class="hero-target">/ <span id="statTarget">0</span></span>
+            <span id="statPaidHero">0</span>
+            <span class="hero-target">/ <span id="statGoalPeople">0</span> คน</span>
+            <button type="button" id="editGoalBtn" class="btn btn-sm btn-ghost edit-only hidden" title="ตั้งเป้าสัปดาห์นี้">
+              <i class="fa-solid fa-sliders"></i> ตั้งเป้า
+            </button>
           </div>
         </div>
         <div class="hero-percent-wrap">
           <span id="statPercent" class="hero-percent">0%</span>
-          <span class="hero-sub">ความคืบหน้า</span>
+          <span class="hero-sub" id="statGoalMoneySub">ยอดเก็บได้ 0</span>
         </div>
       </div>
+
       <div class="progress-track">
-        <div id="progressBar" class="progress-fill" style="width: 0%"></div>
+        <div id="progressBar" class="progress-fill" style="width: 0%">
+          <span class="progress-shine"></span>
+        </div>
       </div>
 
       <div class="stats-grid">
@@ -75,30 +92,30 @@
           </div>
         </div>
         <div class="stat-pill">
-          <div class="stat-icon-box green"><i class="fa-solid fa-check"></i></div>
+          <div class="stat-icon-box green"><i class="fa-solid fa-circle-check"></i></div>
           <div>
             <div class="stat-label">ส่งครบแล้ว</div>
             <div class="stat-value text-green" id="statPaid">0</div>
           </div>
         </div>
         <div class="stat-pill">
-          <div class="stat-icon-box red"><i class="fa-solid fa-xmark"></i></div>
+          <div class="stat-icon-box red"><i class="fa-solid fa-circle-xmark"></i></div>
           <div>
             <div class="stat-label">ยังไม่ส่ง</div>
             <div class="stat-value text-red" id="statUnpaid">0</div>
           </div>
         </div>
         <div class="stat-pill">
-          <div class="stat-icon-box sky"><i class="fa-solid fa-clock-rotate-left"></i></div>
+          <div class="stat-icon-box sky"><i class="fa-solid fa-sack-dollar"></i></div>
           <div>
-            <div class="stat-label">ยอดยังขาด</div>
-            <div class="stat-value text-sky" id="statRemain">0</div>
+            <div class="stat-label">ยอดเงินรวมที่เก็บได้</div>
+            <div class="stat-value text-sky" id="statCollected">0</div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- แถบควบคุม: สัปดาห์ / ค้นหา / กรอง -->
+    <!-- Toolbar -->
     <section class="toolbar">
       <div class="week-group">
         <div class="select-wrap">
@@ -107,7 +124,7 @@
             <option value="">กำลังโหลด...</option>
           </select>
         </div>
-        <button type="button" id="newWeekBtn" class="btn btn-secondary hidden">
+        <button type="button" id="newWeekBtn" class="btn btn-secondary edit-only hidden">
           <i class="fa-solid fa-calendar-plus"></i> สร้างสัปดาห์ใหม่
         </button>
         <button type="button" id="copyUnpaidBtn" class="btn btn-ghost">
@@ -128,11 +145,11 @@
       </div>
     </section>
 
-    <!-- แถบเพิ่มสมาชิก (เฉพาะ Admin) -->
-    <section id="adminAddPanel" class="card admin-panel hidden">
+    <!-- Add Member (เฉพาะโหมดแก้ไขของ Admin) -->
+    <section id="adminAddPanel" class="card admin-panel edit-only hidden">
       <div class="panel-header">
-        <h3><i class="fa-solid fa-user-plus"></i> เพิ่มสมาชิกในรอบนี้</h3>
-        <span class="hint">ยอดมาตรฐาน: 300,000</span>
+        <h3><i class="fa-solid fa-user-plus"></i> เพิ่มสมาชิกในสัปดาห์นี้</h3>
+        <span class="hint">ยอดมาตรฐาน: 300,000 ต่อคน</span>
       </div>
       <form id="addMemberForm" class="add-form">
         <input type="text" id="newName" placeholder="ชื่อในเกม (IC Name)" required maxlength="50" />
@@ -144,20 +161,20 @@
       </form>
     </section>
 
-    <!-- รายชื่อสมาชิก (Desktop = Table / Mobile = Card) -->
+    <!-- Member List -->
     <section class="member-section">
-      <!-- Desktop & Tablet Table -->
+      <!-- Desktop / Tablet Table -->
       <div class="card table-card desktop-only">
         <table>
           <thead>
             <tr>
-              <th style="width: 72px; text-align:center;">สถานะ</th>
+              <th style="width: 80px; text-align:center;">สถานะ</th>
               <th>ชื่อในเกม (IC Name)</th>
               <th>ยอดเป้า</th>
               <th>ส่งแล้ว</th>
               <th>ค้างจ่าย</th>
               <th>หมายเหตุ</th>
-              <th id="actionColHead" class="hidden" style="width: 240px;">จัดการ</th>
+              <th id="actionColHead" class="edit-only hidden" style="width: 210px;">จัดการด่วน</th>
             </tr>
           </thead>
           <tbody id="tableBody">
@@ -173,13 +190,13 @@
     </section>
   </main>
 
-  <!-- Modal Admin Login -->
+  <!-- Modal: Admin Login -->
   <div id="loginModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-    <div class="modal-backdrop" data-close-modal="true"></div>
+    <div class="modal-backdrop" data-close-modal="loginModal"></div>
     <div class="modal-content">
       <div class="modal-header">
         <h2 id="loginTitle"><i class="fa-solid fa-lock"></i> Admin Login</h2>
-        <button type="button" id="closeModalBtn" class="icon-btn" aria-label="ปิด">&times;</button>
+        <button type="button" class="icon-btn" data-close-modal="loginModal" aria-label="ปิด">&times;</button>
       </div>
       <form id="loginForm">
         <div class="form-group">
@@ -197,6 +214,79 @@
         </div>
         <button type="submit" id="submitLoginBtn" class="btn btn-primary full-width">
           <i class="fa-solid fa-right-to-bracket"></i> เข้าสู่ระบบ
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: แก้ไขข้อมูลสมาชิก (กดง่ายบนทั้งคอมและมือถือ) -->
+  <div id="editMemberModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <div class="modal-backdrop" data-close-modal="editMemberModal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="editTitle"><i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูลสมาชิก</h2>
+        <button type="button" class="icon-btn" data-close-modal="editMemberModal" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="editMemberForm">
+        <input type="hidden" id="editMemberId" />
+        <div class="form-group">
+          <label for="editMemberName">ชื่อในเกม (IC Name)</label>
+          <input type="text" id="editMemberName" required maxlength="50" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="editMemberTarget">ยอดเป้า</label>
+            <input type="number" id="editMemberTarget" min="0" step="1000" required />
+          </div>
+          <div class="form-group">
+            <label for="editMemberPaid">ยอดที่ส่งแล้ว</label>
+            <input type="number" id="editMemberPaid" min="0" step="1000" required />
+          </div>
+        </div>
+        <div class="quick-fill-row">
+          <button type="button" id="fillFullBtn" class="btn btn-sm btn-green-soft">
+            <i class="fa-solid fa-check"></i> เติมเต็มยอดเป้า
+          </button>
+          <button type="button" id="fillZeroBtn" class="btn btn-sm btn-red-soft">
+            <i class="fa-solid fa-xmark"></i> ตั้งเป็น 0 (ยังไม่ส่ง)
+          </button>
+        </div>
+        <div class="form-group" style="margin-top: 10px;">
+          <label for="editMemberNote">หมายเหตุ</label>
+          <input type="text" id="editMemberNote" placeholder="เช่น ลาพัก, ฝากเพื่อนส่ง, ผ่อนจ่าย" maxlength="100" />
+        </div>
+        <div class="modal-footer-actions">
+          <button type="button" id="deleteFromModalBtn" class="btn btn-danger">
+            <i class="fa-solid fa-trash"></i> ลบ
+          </button>
+          <button type="submit" id="saveEditMemberBtn" class="btn btn-primary" style="flex:1;">
+            <i class="fa-solid fa-floppy-disk"></i> บันทึกข้อมูล
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: ตั้งเป้าสัปดาห์นี้ -->
+  <div id="goalModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
+    <div class="modal-backdrop" data-close-modal="goalModal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="goalTitle"><i class="fa-solid fa-sliders"></i> ตั้งเป้าประจำสัปดาห์</h2>
+        <button type="button" class="icon-btn" data-close-modal="goalModal" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="goalForm">
+        <div class="form-group">
+          <label for="goalPeopleInput">เป้าจำนวนคนที่ต้องส่ง (คน)</label>
+          <input type="number" id="goalPeopleInput" min="0" step="1" placeholder="เว้น 0 เพื่อใช้จำนวนสมาชิกทั้งหมด" />
+          <span class="hint">ถ้าตั้งเป็น 0 ระบบจะใช้จำนวนสมาชิกทั้งหมดในสัปดาห์นี้เป็นเป้าอัตโนมัติ</span>
+        </div>
+        <div class="form-group">
+          <label for="goalNoteInput">ข้อความเป้าหมาย (แสดงใต้หัวข้อ, ถ้ามี)</label>
+          <input type="text" id="goalNoteInput" maxlength="80" placeholder="เช่น เป้าเก็บเงินรอบนี้ ครบก่อนวันอาทิตย์" />
+        </div>
+        <button type="submit" id="saveGoalBtn" class="btn btn-primary full-width">
+          <i class="fa-solid fa-floppy-disk"></i> บันทึกเป้าหมาย
         </button>
       </form>
     </div>
