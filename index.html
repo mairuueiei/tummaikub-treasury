@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <canvas id="particleCanvas" class="particle-canvas"></canvas>
@@ -61,18 +61,18 @@
   </header>
 
   <main class="container main-content">
-    <!-- แผงค้นหาและเปิดเพลง YouTube (เปิด/ปิดได้) -->
+    <!-- แผงค้นหาและเปิดเพลง (เปิด/ปิดได้) -->
     <section id="musicDrawer" class="card music-drawer glow-card hidden" aria-label="เครื่องเล่นเพลง">
       <div class="music-header">
         <div class="music-meta">
           <i class="fa-brands fa-youtube music-yt-icon"></i>
           <div>
-            <div id="musicCurrentTitle" class="music-title">เลือกหรือค้นหาเพลงเพื่อเปิด</div>
+            <div id="musicCurrentTitle" class="music-title">ค้นหาชื่อเพลงแล้วกดเปิดได้เลย</div>
             <div class="music-sub">
-              <a id="musicExternalLink" href="https://www.youtube.com/watch?v=ZOvxObCrhMQ" target="_blank" rel="noopener noreferrer">
+              <a id="musicExternalLink" href="https://www.youtube.com/results?search_query=serinwave" target="_blank" rel="noopener noreferrer">
                 เปิดบน YouTube
               </a>
-              · วางลิงก์/ID หรือเลือกแทร็กจากเพลย์ลิสต์ serinwave ได้เลย
+              · พิมพ์ชื่อเพลงหรือศิลปิน ไม่ต้องก๊อปลิงก์เอง
             </div>
           </div>
         </div>
@@ -91,29 +91,37 @@
       <form id="musicSearchForm" class="music-search-row">
         <div class="search-wrap music-search-wrap">
           <i class="fa-solid fa-magnifying-glass"></i>
-          <input id="musicSearchInput" type="search" placeholder="ค้นหาชื่อเพลง หรือวางลิงก์ / Video ID YouTube..." />
+          <input id="musicSearchInput" type="search" placeholder="พิมพ์ชื่อเพลง / ศิลปิน เช่น IU, NewJeans, วงดนตรี..." autocomplete="off" />
         </div>
         <button type="submit" class="btn btn-primary btn-sm">
-          <i class="fa-solid fa-play"></i> เปิดเพลง
+          <i class="fa-solid fa-magnifying-glass"></i> ค้นหา
         </button>
-        <button id="openYtSearchBtn" type="button" class="btn btn-secondary btn-sm" title="ค้นหาบน YouTube แท็บใหม่">
-          <i class="fa-solid fa-arrow-up-right-from-square"></i> ค้นหาใน YT
+        <button id="openYtSearchBtn" type="button" class="btn btn-secondary btn-sm" title="เปิดผลค้นหาบน YouTube">
+          <i class="fa-brands fa-youtube"></i> เปิดใน YT
         </button>
       </form>
 
-      <div id="musicTrackChips" class="music-track-list" aria-label="รายการเพลงแนะนำ"></div>
+      <div class="music-layout">
+        <div class="music-frame-wrap">
+          <iframe
+            id="ytMusicFrame"
+            src=""
+            title="YouTube Music Player"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen
+          ></iframe>
+          <audio id="previewAudio" preload="none"></audio>
+          <div id="musicEmptyState" class="music-empty">
+            <i class="fa-solid fa-compact-disc"></i>
+            <span>พิมพ์ชื่อเพลงด้านบนแล้วกด "ค้นหา" เพื่อเลือกเปิดฟังได้ทันที</span>
+          </div>
+        </div>
 
-      <div class="music-frame-wrap">
-        <iframe
-          id="ytMusicFrame"
-          src=""
-          title="YouTube Music Player"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowfullscreen
-        ></iframe>
-        <div id="musicEmptyState" class="music-empty">
-          <i class="fa-solid fa-compact-disc"></i>
-          <span>พิมพ์ชื่อเพลงเพื่อกรองรายการ หรือวางลิงก์ YouTube แล้วกด "เปิดเพลง"</span>
+        <div class="music-results-panel">
+          <div class="music-results-head">
+            <span id="musicResultsLabel" class="hint">ผลการค้นหา / เพลงแนะนำ</span>
+          </div>
+          <div id="musicSearchResults" class="music-results-list"></div>
         </div>
       </div>
     </section>
@@ -416,6 +424,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

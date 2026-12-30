@@ -52,7 +52,6 @@ body {
 .container { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
 .main-content { padding-top: 20px; padding-bottom: 52px; display: flex; flex-direction: column; gap: 18px; }
 
-/* Glow Cards */
 .glow-card {
   box-shadow:
     0 0 0 1px rgba(249, 168, 212, 0.12),
@@ -108,7 +107,6 @@ body {
 .subtitle { font-size: 0.72rem; color: var(--muted); }
 .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-/* Clock Pill */
 .clock-pill {
   display: inline-flex; align-items: center; gap: 7px;
   padding: 6px 12px; border-radius: 999px;
@@ -138,41 +136,19 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .music-search-wrap { width: 100%; }
 .music-search-wrap input { width: 100%; padding-left: 34px; }
 
-.music-track-list {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  margin-bottom: 10px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(244, 114, 182, 0.5) transparent;
+.music-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
 }
-.track-chip {
-  border: 1px solid var(--border);
-  background: rgba(23, 8, 22, 0.75);
-  color: var(--muted);
-  border-radius: 999px;
-  padding: 5px 11px;
-  font-family: inherit;
-  font-size: 0.76rem;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.16s ease;
-}
-.track-chip:hover, .track-chip.active {
-  color: #fff;
-  border-color: var(--primary-hover);
-  background: rgba(236, 72, 153, 0.28);
-  box-shadow: 0 0 12px rgba(236, 72, 153, 0.35);
-}
-
 .music-frame-wrap {
-  position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 270px;
+  position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 220px;
   border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
   background: #0c040b;
 }
@@ -180,10 +156,46 @@ body {
 .music-empty {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 8px; color: var(--muted); font-size: 0.88rem; padding: 16px; text-align: center;
-  background: radial-gradient(circle at center, rgba(236, 72, 153, 0.14), rgba(12, 4, 11, 0.92));
+  gap: 8px; color: var(--muted); font-size: 0.86rem; padding: 16px; text-align: center;
+  background: radial-gradient(circle at center, rgba(236, 72, 153, 0.16), rgba(12, 4, 11, 0.92));
 }
 .music-empty i { font-size: 1.8rem; color: var(--accent); filter: drop-shadow(0 0 12px rgba(244, 114, 182, 0.6)); }
+
+.music-results-panel {
+  display: flex; flex-direction: column;
+  background: rgba(16, 6, 15, 0.65);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px;
+  max-height: 290px;
+}
+.music-results-head { margin-bottom: 8px; }
+.music-results-list {
+  display: flex; flex-direction: column; gap: 6px;
+  overflow-y: auto; padding-right: 4px;
+  scrollbar-width: thin; scrollbar-color: rgba(244, 114, 182, 0.5) transparent;
+}
+.music-result-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; text-align: left;
+  background: rgba(34, 13, 32, 0.72);
+  border: 1px solid transparent;
+  border-radius: 11px; padding: 7px 9px;
+  cursor: pointer; color: var(--text); font-family: inherit;
+  transition: all 0.16s ease;
+}
+.music-result-item:hover, .music-result-item.active {
+  background: rgba(236, 72, 153, 0.22);
+  border-color: rgba(249, 168, 212, 0.52);
+  box-shadow: 0 0 12px rgba(236, 72, 153, 0.25);
+}
+.music-thumb {
+  width: 44px; height: 44px; border-radius: 9px; object-fit: cover; flex-shrink: 0;
+  background: #2d1229;
+}
+.music-result-meta { min-width: 0; flex: 1; }
+.music-result-title { font-size: 0.84rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-result-artist { font-size: 0.74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Mode Switcher */
 .mode-switch {
@@ -530,6 +542,7 @@ tbody tr:hover { background: var(--surface-hover); }
 @media (max-width: 960px) {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
   .quick-pay-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .music-layout { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
   .hide-xs { display: none; }

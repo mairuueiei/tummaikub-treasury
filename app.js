@@ -9,12 +9,13 @@ import {
 
 // ใส่ Firebase Config ของโปรเจกต์ TUMMAIKUB
 const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyDvdbJpwjlkRh9TbhkeWH4JZtNtRY4ia-k",
+  authDomain: "tummaikub.firebaseapp.com",
+  projectId: "tummaikub",
+  storageBucket: "tummaikub.firebasestorage.app",
+  messagingSenderId: "805481557647",
+  appId: "1:805481557647:web:642266eda314d9b0568afa",
+  measurementId: "G-S8MDDJ3D3K"
 };
 
 const hasConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
@@ -55,24 +56,8 @@ function startClock() {
   setInterval(tick, 1000);
 }
 
-// ===== YouTube Searchable / Openable Music Player =====
-const PLAYLIST_ID = "ZOvxObCrhMQ";
-const PRESET_TRACKS = [
-  { title: "Season of You", start: 0 },
-  { title: "Where You Remain", start: 205 },
-  { title: "Where I Let You Go", start: 395 },
-  { title: "Close to Dawn", start: 581 },
-  { title: "Still Calling You", start: 780 },
-  { title: "Closer to Forever", start: 969 },
-  { title: "Veiled Heart", start: 1170 },
-  { title: "Timeless You", start: 1552 },
-  { title: "Still in Love", start: 1941 },
-  { title: "Like Starlight", start: 2357 },
-  { title: "Starlight", start: 2709 },
-  { title: "Endless Road", start: 3055 },
-  { title: "Unspoken Words", start: 3646 },
-  { title: "In Every Breath", start: 4056 }
-];
+// ===== Music Search & Instant Open (iTunes Search + YouTube Embed) =====
+const DEFAULT_YT_ID = "ZOvxObCrhMQ";
 
 function extractYouTubeId(input) {
   const trimmed = String(input || "").trim();
@@ -91,15 +76,19 @@ function setupMusicPlayer() {
   const searchForm = document.getElementById("musicSearchForm");
   const searchInput = document.getElementById("musicSearchInput");
   const openYtSearchBtn = document.getElementById("openYtSearchBtn");
-  const chipsWrap = document.getElementById("musicTrackChips");
+  const resultsWrap = document.getElementById("musicSearchResults");
+  const resultsLabel = document.getElementById("musicResultsLabel");
   const iframe = document.getElementById("ytMusicFrame");
+  const audio = document.getElementById("previewAudio");
   const emptyEl = document.getElementById("musicEmptyState");
   const titleEl = document.getElementById("musicCurrentTitle");
   const linkEl = document.getElementById("musicExternalLink");
 
+  let mode = "none"; // "none" | "yt" | "audio"
   let isPlaying = false;
   let isMuted = false;
-  let activeTrackTitle = "";
+  let activeKey = "";
+  let searchTimer = null;
 
   const postYT = (func, args = []) => {
     iframe?.contentWindow?.postMessage(
@@ -121,50 +110,131 @@ function setupMusicPlayer() {
     toggleBtn?.setAttribute("aria-expanded", String(open));
   };
 
-  const playVideo = ({ videoId = PLAYLIST_ID, start = 0, title = "serinwave Playlist", isList = true }) => {
+  const stopAudioPreview = () => {
+    if (!audio) return;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  };
+
+  const openYouTubeTrack = ({ videoId, title, queryText = "", key = "" }) => {
+    stopAudioPreview();
+    mode = "yt";
+    activeKey = key || videoId;
     const params = new URLSearchParams({
       enablejsapi: "1",
       autoplay: "1",
       rel: "0"
     });
-    if (isList) params.set("list", `RD${PLAYLIST_ID}`);
-    if (start > 0) params.set("start", String(start));
-
     if (iframe) {
       iframe.src = `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
+      iframe.classList.remove("hidden");
     }
     emptyEl?.classList.add("hidden");
-    activeTrackTitle = title;
     if (titleEl) titleEl.textContent = title;
-    if (linkEl) linkEl.href = `https://www.youtube.com/watch?v=${videoId}${start ? `&t=${start}s` : ""}`;
+    if (linkEl) {
+      linkEl.href = queryText
+        ? `https://www.youtube.com/results?search_query=${encodeURIComponent(queryText)}`
+        : `https://www.youtube.com/watch?v=${videoId}`;
+    }
     isPlaying = true;
     updatePlayBtn();
   };
 
-  const renderChips = (filterText = "") => {
-    const q = filterText.trim().toLowerCase();
-    const filtered = PRESET_TRACKS.filter((t) => t.title.toLowerCase().includes(q));
-    if (!chipsWrap) return;
-
-    if (!filtered.length) {
-      chipsWrap.innerHTML = '<span class="hint">ไม่พบในเพลย์ลิสต์ — กด "เปิดเพลง" เพื่อเปิดลิงก์/ID หรือกด "ค้นหาใน YT"</span>';
+  const playTrackItem = (item) => {
+    const ytQuery = `${item.title} ${item.artist}`.trim();
+    if (item.previewUrl && audio) {
+      if (iframe) {
+        iframe.src = "";
+        iframe.classList.add("hidden");
+      }
+      mode = "audio";
+      activeKey = item.key;
+      emptyEl?.classList.add("hidden");
+      audio.src = item.previewUrl;
+      audio.muted = isMuted;
+      audio.play().catch(() => {});
+      if (titleEl) titleEl.textContent = `${item.title} — ${item.artist}`;
+      if (linkEl) linkEl.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(ytQuery)}`;
+      isPlaying = true;
+      updatePlayBtn();
+      renderResults(currentItems);
       return;
     }
+    openYouTubeTrack({
+      videoId: item.videoId || DEFAULT_YT_ID,
+      title: `${item.title} — ${item.artist}`,
+      queryText: ytQuery,
+      key: item.key
+    });
+    renderResults(currentItems);
+  };
 
-    chipsWrap.innerHTML = filtered.map((t) => `
-      <button type="button" class="track-chip ${activeTrackTitle === t.title ? "active" : ""}" data-start="${t.start}" data-title="${escapeHtml(t.title)}">
-        <i class="fa-solid fa-play"></i> ${escapeHtml(t.title)}
+  let currentItems = [
+    {
+      key: "yt-default",
+      title: "serinwave — 감성 힙합 R&B POP Playlist",
+      artist: "เปิดบน YouTube Embed",
+      artwork: "",
+      previewUrl: "",
+      videoId: DEFAULT_YT_ID
+    }
+  ];
+
+  const renderResults = (items) => {
+    if (!resultsWrap) return;
+    if (!items.length) {
+      resultsWrap.innerHTML = '<div class="hint" style="padding:12px;text-align:center;">ไม่พบเพลงที่ค้นหา ลองกด "เปิดใน YT"</div>';
+      return;
+    }
+    resultsWrap.innerHTML = items.map((item) => `
+      <button type="button" class="music-result-item ${activeKey === item.key ? "active" : ""}" data-key="${escapeHtml(item.key)}">
+        ${item.artwork
+          ? `<img class="music-thumb" src="${escapeHtml(item.artwork)}" alt="" loading="lazy" />`
+          : `<div class="music-thumb" style="display:grid;place-items:center;color:#f9a8d4;"><i class="fa-brands fa-youtube"></i></div>`}
+        <div class="music-result-meta">
+          <div class="music-result-title">${escapeHtml(item.title)}</div>
+          <div class="music-result-artist">${escapeHtml(item.artist)}</div>
+        </div>
+        <i class="fa-solid ${activeKey === item.key && isPlaying ? "fa-volume-high" : "fa-play"}" style="color:var(--accent);"></i>
       </button>
     `).join("");
 
-    chipsWrap.querySelectorAll(".track-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const title = chip.dataset.title || "Track";
-        const start = Number(chip.dataset.start || 0);
-        playVideo({ videoId: PLAYLIST_ID, start, title, isList: true });
-        renderChips(searchInput?.value || "");
+    resultsWrap.querySelectorAll(".music-result-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = currentItems.find((x) => x.key === btn.dataset.key);
+        if (found) playTrackItem(found);
       });
     });
+  };
+
+  const searchTracks = async (term) => {
+    const q = term.trim();
+    if (!q) {
+      resultsLabel.textContent = "ผลการค้นหา / เพลงแนะนำ";
+      renderResults(currentItems);
+      return;
+    }
+    resultsLabel.textContent = `กำลังค้นหา "${q}"...`;
+    try {
+      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=12`;
+      const res = await fetch(url);
+      const data = await res.json();
+      const tracks = (data.results || []).map((t) => ({
+        key: `it-${t.trackId}`,
+        title: t.trackName || "Unknown Track",
+        artist: t.artistName || "Unknown Artist",
+        artwork: t.artworkUrl100 || "",
+        previewUrl: t.previewUrl || "",
+        videoId: DEFAULT_YT_ID
+      }));
+      currentItems = tracks;
+      resultsLabel.textContent = `พบ ${tracks.length} เพลงสำหรับ "${q}" (กดเพื่อฟังทันที)`;
+      renderResults(tracks);
+    } catch {
+      resultsLabel.textContent = "ค้นหาไม่สำเร็จ — กดปุ่ม เปิดใน YT ได้เลย";
+      renderResults([]);
+    }
   };
 
   toggleBtn?.addEventListener("click", () => {
@@ -173,57 +243,51 @@ function setupMusicPlayer() {
   });
 
   closeBtn?.addEventListener("click", () => {
-    postYT("pauseVideo");
+    if (mode === "yt") postYT("pauseVideo");
+    if (mode === "audio") audio?.pause();
     isPlaying = false;
     updatePlayBtn();
     setDrawerOpen(false);
   });
 
   playToggle?.addEventListener("click", () => {
-    if (!iframe?.src) {
-      playVideo({ videoId: PLAYLIST_ID, start: 0, title: "serinwave — 감성 힙합 R&B POP Playlist", isList: true });
+    if (mode === "none") {
+      if (currentItems[0]) playTrackItem(currentItems[0]);
       return;
     }
-    if (isPlaying) {
-      postYT("pauseVideo");
-      isPlaying = false;
-    } else {
-      postYT("playVideo");
-      isPlaying = true;
+    if (mode === "yt") {
+      if (isPlaying) { postYT("pauseVideo"); isPlaying = false; }
+      else { postYT("playVideo"); isPlaying = true; }
+    } else if (mode === "audio" && audio) {
+      if (audio.paused) { audio.play().catch(() => {}); isPlaying = true; }
+      else { audio.pause(); isPlaying = false; }
     }
     updatePlayBtn();
   });
 
   muteToggle?.addEventListener("click", () => {
     isMuted = !isMuted;
-    postYT(isMuted ? "mute" : "unMute");
+    if (mode === "yt") postYT(isMuted ? "mute" : "unMute");
+    if (audio) audio.muted = isMuted;
     muteToggle.innerHTML = isMuted
       ? '<i class="fa-solid fa-volume-xmark"></i>'
       : '<i class="fa-solid fa-volume-high"></i>';
   });
 
-  searchInput?.addEventListener("input", () => renderChips(searchInput.value));
+  searchInput?.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => searchTracks(searchInput.value), 320);
+  });
 
-  searchForm?.addEventListener("submit", (e) => {
+  searchForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const raw = searchInput?.value.trim() || "";
-    const customId = extractYouTubeId(raw);
-    if (customId) {
-      playVideo({ videoId: customId, start: 0, title: `YouTube: ${customId}`, isList: false });
+    const ytId = extractYouTubeId(raw);
+    if (ytId) {
+      openYouTubeTrack({ videoId: ytId, title: `YouTube: ${ytId}`, key: ytId });
       return;
     }
-    const matched = PRESET_TRACKS.find((t) => t.title.toLowerCase().includes(raw.toLowerCase()));
-    if (matched) {
-      playVideo({ videoId: PLAYLIST_ID, start: matched.start, title: matched.title, isList: true });
-      renderChips(raw);
-      return;
-    }
-    if (raw) {
-      window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(raw)}`, "_blank", "noopener,noreferrer");
-      showToast("เปิดหน้าค้นหาเพลงบน YouTube แล้ว");
-    } else {
-      playVideo({ videoId: PLAYLIST_ID, start: 0, title: "serinwave — 감성 힙합 R&B POP Playlist", isList: true });
-    }
+    await searchTracks(raw);
   });
 
   openYtSearchBtn?.addEventListener("click", () => {
@@ -231,7 +295,7 @@ function setupMusicPlayer() {
     window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, "_blank", "noopener,noreferrer");
   });
 
-  renderChips();
+  renderResults(currentItems);
 }
 
 // ===== Glowing Sparkle & Floating Cute Particles =====
